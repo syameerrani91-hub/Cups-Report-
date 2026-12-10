@@ -142,6 +142,7 @@ function block(b, avail, model, topMargin) {
     case 'callout': return { table: { widths: ['*'], body: [[{ text: b.text, bold: true, fontSize: 10, color: b.color, fillColor: b.fill, margin: [10, 7, 10, 7] }]] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 4 : 0), vLineColor: () => b.color }, margin: [0, 0, 0, 4] };
     case 'kpis': {
       const n = b.items.length;
+      if (b.compact) return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ columns: [{ width: 'auto', text: String(k.value), fontSize: 13, bold: true, color: k.color }, { width: '*', text: k.label, fontSize: 7, color: k.color, margin: [5, 3, 0, 0] }], fillColor: k.fill, margin: [6, 3, 4, 3] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
       return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ stack: [{ text: String(k.value), fontSize: 20, bold: true, color: k.color }, { text: k.label, fontSize: 7.5, color: k.color, margin: [0, 2, 0, 0] }], fillColor: k.fill, alignment: 'center', margin: [2, 6, 2, 6] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
     }
     case 'bar': {
@@ -149,9 +150,9 @@ function block(b, avail, model, topMargin) {
       let x = 0;
       const rects = b.segments.map((sg) => { const w = (sg.value / total) * avail; const r = { type: 'rect', x, y: 0, w, h: 16, color: sg.fill }; x += w; return r; });
       return { stack: [
-        { text: 'DISTRIBUTION OF RESULTS', bold: true, fontSize: 8, color: '#667085', margin: [0, 0, 0, 4] },
-        { canvas: rects.map((r) => ({ ...r, h: 12 })) },
-        { margin: [0, 6, 0, 0], columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 9, canvas: [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] }, { width: 'auto', text: `${sg.label} (${sg.value})`, fontSize: 8, margin: [2, 0, 12, 0] }] })) },
+        { text: 'DISTRIBUTION OF RESULTS', bold: true, fontSize: b.compact ? 7 : 8, color: '#667085', margin: [0, 0, 0, b.compact ? 2 : 4] },
+        { canvas: rects.map((r) => ({ ...r, h: b.compact ? 7 : 12 })) },
+        { margin: [0, b.compact ? 3 : 6, 0, 0], fontSize: b.compact ? 7 : 8, columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 9, canvas: [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] }, { width: 'auto', text: `${sg.label} (${sg.value})`, fontSize: 8, margin: [2, 0, 12, 0] }] })) },
       ] };
     }
     case 'legendCards': return legendCards(b, avail);
@@ -198,7 +199,28 @@ function block(b, avail, model, topMargin) {
 }
 
 // Colour-card legend: accent strip, level badge, range, 0-100 % scale.
+function legendStrip(b, avail) {
+  const n = b.cards.length, gap = 6, cw = (avail - gap * (n - 1)) / n, iw = cw - 12;
+  const cell = (c) => ({
+    fillColor: c.bg,
+    stack: [
+      { canvas: [{ type: 'rect', x: 0, y: 0, w: cw, h: 3, color: c.accent }] },
+      { margin: [6, 3, 6, 4], stack: [
+        { text: c.title.toUpperCase(), bold: true, fontSize: 6.5, color: shade(c.accent, -0.35), characterSpacing: 0.2 },
+        { text: c.range, bold: true, fontSize: 8, color: '#1D2433', margin: [0, 1, 0, 0] },
+        c.scale
+          ? { canvas: [{ type: 'rect', x: 0, y: 0, w: iw, h: 3, r: 1.5, color: '#E3E7EE' }, { type: 'rect', x: (iw * Math.max(0, c.scale[0])) / 100, y: 0, w: Math.max(3, (iw * (Math.min(100, c.scale[1]) - Math.max(0, c.scale[0]))) / 100), h: 3, r: 1.5, color: c.accent }], margin: [0, 3, 0, 0] }
+          : { text: ' ', fontSize: 3, margin: [0, 3, 0, 0] },
+      ] },
+    ],
+  });
+  const cells = [], widths = [];
+  b.cards.forEach((c, i) => { if (i) { cells.push({ text: '' }); widths.push(gap - 0.01); } cells.push(cell(c)); widths.push(cw); });
+  return { table: { widths, body: [cells] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, 6], unbreakable: true };
+}
+
 function legendCards(b, avail) {
+  if (b.compact) return legendStrip(b, avail);
   const n = b.cards.length;
   const perRow = avail > 600 ? n : 3;
   const gap = 8;

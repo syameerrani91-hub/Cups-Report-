@@ -122,7 +122,26 @@ const modernFooter = (model) => new Footer({ children: [new Paragraph({
   ] })] });
 const footer = (model) => MOD ? modernFooter(model) : new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ font: 'Arial', size: 20, children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES] })] })] });
 
+function legendStrip(b, avail) {
+  const n = b.cards.length, gap = 6, cw = (avail - gap * (n - 1)) / n;
+  const cells = [], widths = [];
+  b.cards.forEach((c, i) => {
+    if (i) { cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })); widths.push(gap); }
+    cells.push(new TableCell({
+      width: { size: Math.round(cw * TW), type: WidthType.DXA }, shading: shade(c.bg),
+      borders: { ...noBorders, top: { style: BorderStyle.SINGLE, size: 24, color: hex(c.accent) } }, margins: { top: 50, bottom: 60, left: 100, right: 100 },
+      children: [
+        para([run(c.title.toUpperCase(), { bold: true, size: 6.5, color: tint(c.accent, -0.35) })], { after: 0, line: 220 }),
+        para([run(c.range, { bold: true, size: 8, color: '#1D2433' })], { after: 0, line: 220 }),
+      ],
+    }));
+    widths.push(cw);
+  });
+  return [new Table({ layout: TableLayoutType.FIXED, columnWidths: widths.map((x) => Math.round(x * TW)), width: { size: Math.round(widths.reduce((a, x) => a + x, 0) * TW), type: WidthType.DXA }, rows: [new TableRow({ cantSplit: true, children: cells })] }), para([], { after: 80, keepNext: true })];
+}
+
 function legendCards(b, avail) {
+  if (b.compact) return legendStrip(b, avail);
   const n = b.cards.length;
   const perRow = avail > 600 ? n : 3;
   const gap = 8;
@@ -194,23 +213,25 @@ function blocks(b, avail) {
       const cells = [];
       b.items.forEach((k, i) => {
         if (i) cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }));
-        cells.push(new TableCell({ borders: noBorders, shading: shade(k.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 40, right: 40 }, children: [
+        cells.push(new TableCell({ borders: noBorders, shading: shade(k.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 90, bottom: 90, left: 40, right: 40 }, children: b.compact ? [
+          para([run(String(k.value), { size: 13, bold: true, color: k.color }), run(`  ${k.label}`, { size: 7, color: k.color })], { after: 0, line: 240 }),
+        ] : [
           para([run(String(k.value), { size: 20, bold: true, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
           para([run(k.label, { size: 7.5, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
         ] }));
       });
       const widths = b.items.flatMap((_, i) => (i ? [gap, cw] : [cw])).map((x) => Math.round(x * TW));
-      return [new Table({ layout: TableLayoutType.FIXED, columnWidths: widths, width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ children: cells })] }), para([], { after: 120 })];
+      return [new Table({ layout: TableLayoutType.FIXED, columnWidths: widths, width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ children: cells })] }), para([], { after: b.compact ? 40 : 120 })];
     }
     case 'bar': {
       const total = Math.max(1, b.segments.reduce((a, x) => a + x.value, 0));
       const segs = b.segments.filter((sg) => sg.value > 0);
       const widths = segs.map((sg) => Math.max(1, Math.round((sg.value / total) * avail * TW)));
       const out = [para([run('DISTRIBUTION OF RESULTS', { bold: true, size: 8, color: '#667085' })], { after: 60, keepNext: true })];
-      if (segs.length) out.push(new Table({ layout: TableLayoutType.FIXED, columnWidths: widths, width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ height: { value: 12 * TW, rule: 'exact' }, children: segs.map((sg, i) => new TableCell({ borders: noBorders, shading: shade(sg.fill), width: { size: widths[i], type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })) })] }));
+      if (segs.length) out.push(new Table({ layout: TableLayoutType.FIXED, columnWidths: widths, width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ height: { value: (b.compact ? 7 : 12) * TW, rule: 'exact' }, children: segs.map((sg, i) => new TableCell({ borders: noBorders, shading: shade(sg.fill), width: { size: widths[i], type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })) })] }));
       const legend = [];
       b.segments.forEach((sg) => { legend.push(new TextRun({ text: '\u25A0 ', font: FONT, size: 20, color: hex(sg.fill === '#FFFFFF' ? '#BBBBBB' : sg.fill) })); legend.push(run(`${sg.label} (${sg.value})     `, { size: 8 })); });
-      out.push(para(legend, { before: 80, after: 160 }));
+      out.push(para(legend, { before: b.compact ? 40 : 80, after: b.compact ? 60 : 160 }));
       return out;
     }
     case 'legendCards': return legendCards(b, avail);

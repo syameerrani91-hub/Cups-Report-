@@ -68,8 +68,9 @@ export async function buildReport(p, type) {
       blocks.push({ t: 'heading', text: 'Inspection at a Glance' });
       if (!hidden.has('summary')) blocks.push({ t: 'para', text: R(tx.summary), size: 9.5 });
       blocks.push(...dashboard(p, 'prelim', false, true));
-      if (!hidden.has('table') || !hidden.has('legend')) blocks.push({ t: 'pagebreak' }, { t: 'heading', text: 'Preliminary Inspection Results' });
-      if (!hidden.has('legend')) blocks.push(legendGroup(p), { t: 'spacer', h: 4 });
+      // Results table follows on the same page, with a compact one-row legend.
+      if (!hidden.has('table') || !hidden.has('legend')) blocks.push({ t: 'subheading', text: 'Preliminary inspection results' });
+      if (!hidden.has('legend')) blocks.push(legendGroup(p, true), { t: 'spacer', h: 2 });
     } else if (!hidden.has('summary')) blocks.push({ t: 'para', text: R(tx.summary), size: 9 });
     if (!hidden.has('table')) blocks.push(prTable(p));
     model.sections.push({ orientation: 'landscape', header: 'pr', blocks });
@@ -332,7 +333,7 @@ function dashboard(p, ds, withLegend, compact) {
     { label: 'Restricted / not inspected', value: cnt.restricted + cnt.notinsp, fill: restrictedFill },
     { label: 'Result pending', value: cnt.pending, fill: '#E0E0E0' },
   ].filter((x) => x.value > 0);
-  const out = [{ t: 'kpis', items: kpis }, { t: 'spacer', h: 6 }, { t: 'bar', segments, total: p.points.length }, { t: 'spacer', h: 6 }];
+  const out = [{ t: 'kpis', items: kpis, compact }, { t: 'spacer', h: compact ? 3 : 6 }, { t: 'bar', segments, total: p.points.length, compact }, { t: 'spacer', h: compact ? 3 : 6 }];
 
   const high = bands.slice(1).map((b) => b.label);
   const nHigh = findings.filter((f) => f.c.key === 'band' || f.c.key === 'unclassified').length;
@@ -341,6 +342,7 @@ function dashboard(p, ds, withLegend, compact) {
     ? `${nHigh} pipe support${nHigh > 1 ? 's' : ''} need${nHigh > 1 ? '' : 's'} attention (${high.join(' / ')} indication${cnt.unclassified ? ' or classification pending' : ''}).${nRes ? ` ${nRes} could not be fully scanned.` : ''}`
     : `No ${high.join(' or ')} indications were found.${nRes ? ` ${nRes} pipe support${nRes > 1 ? 's' : ''} could not be fully scanned.` : ''}`, fill: nHigh ? '#FFF4E5' : '#E8F5E9', color: nHigh ? '#8A4B00' : '#1B5E20' });
 
+  if (compact && !findings.length) return out; // results table follows on the same page
   out.push({ t: 'subheading', text: 'Key findings requiring attention' });
   if (!findings.length) out.push({ t: 'para', text: 'None - all inspected pipe supports show no indication above the lowest classification.', size: 9.5 });
   else {
@@ -365,7 +367,7 @@ function dashboard(p, ds, withLegend, compact) {
 
 // Plain-language legend, kept together on one page: one colour card per
 // classification with its wall-loss range drawn on a 0-100 % scale.
-function legendGroup(p) {
+function legendGroup(p, compact = false) {
   const bands = p.criteria.bands;
   const restrictedFill = p.criteria.restrictedFill || '#FDE2E1';
   const cards = [
@@ -375,6 +377,7 @@ function legendGroup(p) {
   ];
   // Card background: a light tint; strong colours (e.g. Severe orange) get a lighter one.
   cards.forEach((c) => { c.bg = tint(c.fill, accentOf(c.fill) === String(c.fill).toUpperCase() ? 0.8 : 0.55); });
+  if (compact) return { t: 'group', blocks: [{ t: 'legendCards', cards, compact: true }] };
   return { t: 'group', blocks: [
     { t: 'subheading', text: 'How to read the results' },
     { t: 'legendCards', cards },
