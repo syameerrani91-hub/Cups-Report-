@@ -1,3 +1,4 @@
+import { ASME_FIELDS } from './asme.js';
 // Report validation. QC never changes data; it only reports.
 import { calcWallLoss, classify, parsePercent, parseNum, isBlank, pointKey, normLine, normPoint, referenceThickness } from './calc.js';
 import { recordClass, approvalValid, PHOTO_CATEGORIES, catLabel } from './model.js';
@@ -7,6 +8,7 @@ const CHECKS = [
   ['info', 'Report number, dates, client and platform'],
   ['signoff', 'Prepared / Reviewed / Approved information'],
   ['logos', 'Client and contractor logos'],
+  ['asme', 'ASME Section V examination record'],
   ['ids', 'Pipe identification and inspection points'],
   ['dupes', 'Duplicate inspection records'],
   ['thickness', 'Thickness values'],
@@ -49,6 +51,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
 
   if (!p.logos.client) add('warning', 'logos', 'Client logo not uploaded');
   if (!p.logos.contractor) add('warning', 'logos', 'Contractor logo not uploaded');
+  if (type === 'FR') { const miss = ASME_FIELDS.filter((f) => !String((p.asme || {})[f.key] || '').trim()); if (miss.length) miss.forEach((f) => add('warning', 'asme', `${f.label} not entered (ASME V record ${f.ref || 'item'})`)); else add('pass', 'asme', 'All ASME Section V examination record items entered'); }
 
   // ---- records ----
   if (!p.points.length) add('error', 'ids', 'No inspection records');

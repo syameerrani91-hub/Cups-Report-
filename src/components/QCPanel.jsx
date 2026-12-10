@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card, Badge } from './ui.jsx';
 import { runQC } from '../lib/qc.js';
 
-const GOTO = { info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'compare', approval: 'compare', photos: 'photos', photoAssign: 'photos' };
+const GOTO = { asme: 'project', info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'compare', approval: 'compare', photos: 'photos', photoAssign: 'photos' };
 
 export default function QCPanel({ project: p, setView }) {
   const [type, setType] = useState(p.finalCreated && p.activeType === 'FR' ? 'FR' : 'PR');

@@ -86,8 +86,7 @@ function modernHeader(model, pageW) {
     { columns: [
       { width: LW, stack: [zone(model.logos.client, 'left', 'CLIENT LOGO')] },
       { width: '*', stack: [
-        { text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 4, 0, 0] },
-        { text: [model.reportNo || '', model.revision ? `   ·   Rev ${model.revision}` : ''].join(''), fontSize: 7.5, color: '#667085', alignment: 'center', characterSpacing: 0.3, margin: [0, 3, 0, 0] },
+        { text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 12, 0, 0] },
       ] },
       { width: LW, stack: [zone(model.logos.contractor, 'right', 'VELOSI LOGO')] },
     ], columnGap: 10 },
@@ -149,7 +148,7 @@ function photoCell(it, w, h) {
 function block(b, avail, model, topMargin) {
   switch (b.t) {
     case 'cover': return cover(b, avail, topMargin);
-    case 'heading': if (MOD) return { stack: [{ text: b.text.replace(/\s{2,}/g, '  '), id: b.id, bold: true, fontSize: 13, color: NAVY }, { canvas: [{ type: 'rect', x: 0, y: 3, w: 36, h: 2.5, color: ACCENT }] }], alignment: b.center ? 'center' : 'left', margin: [0, 8, 0, 10] }; return { text: b.text, id: b.id, bold: true, fontSize: 11, decoration: b.underline ? 'underline' : undefined, alignment: b.center ? 'center' : 'left', margin: [b.center ? 0 : 8, 6, 0, 8] };
+    case 'heading': if (MOD) return { stack: [{ text: b.text.replace(/\s{2,}/g, '  '), id: b.id, bold: true, fontSize: 13, color: NAVY }, ...(b.center ? [] : [{ canvas: [{ type: 'rect', x: 0, y: 3, w: 36, h: 2.5, color: ACCENT }] }])], alignment: b.center ? 'center' : 'left', margin: [0, 8, 0, b.center ? 12 : 10] }; return { text: b.text, id: b.id, bold: true, fontSize: 11, decoration: b.underline ? 'underline' : undefined, alignment: b.center ? 'center' : 'left', margin: [b.center ? 0 : 8, 6, 0, 8] };
     case 'subheading': return { text: b.text.toUpperCase(), bold: true, fontSize: 9.5, color: NAVY, characterSpacing: 0.6, margin: [0, 10, 0, 6] };
     case 'pagebreak': return { text: '', pageBreak: 'after' };
     case 'group': return { stack: b.blocks.map((x) => block(x, avail, model, topMargin)), unbreakable: true };
@@ -188,7 +187,7 @@ function block(b, avail, model, topMargin) {
       const rects = b.segments.map((sg) => { const w = (sg.value / total) * avail; const r = { type: 'rect', x, y: 0, w, h: 16, color: sg.fill }; x += w; return r; });
       return { stack: [
         { text: 'DISTRIBUTION OF RESULTS', bold: true, fontSize: b.compact ? 7 : 8, color: '#667085', margin: [0, 0, 0, b.compact ? 2 : 4] },
-        { canvas: b.compact ? rects.map((r) => ({ ...r, h: 7 })) : rects.map((r, i) => ({ ...r, h: 14, color: sgAccent(b.segments[i].fill), r: 0 })).concat([{ type: 'rect', x: 0, y: 0, w: avail, h: 14, r: 7, lineColor: '#FFFFFF', lineWidth: 0 }]) },
+        { canvas: b.compact ? rects.map((r) => ({ ...r, h: 7 })) : rects.map((r, i) => ({ ...r, h: 14, color: sgAccent(b.segments[i].fill), r: 0 })) },
         { margin: [0, b.compact ? 3 : 7, 0, 0], fontSize: b.compact ? 7 : 8, columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 10, canvas: b.compact ? [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] : [{ type: 'ellipse', x: 4, y: 5.5, r1: 4, r2: 4, color: sgAccent(sg.fill) }] }, { width: 'auto', text: [{ text: sg.label }, { text: `  ${sg.value}`, bold: true }], fontSize: 8, color: '#344054', margin: [2, 0, 14, 0] }] })) },
       ] };
     }

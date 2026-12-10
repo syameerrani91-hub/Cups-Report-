@@ -4,6 +4,7 @@ import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDI
 import { recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
+import { ASME_FIELDS } from './asme.js';
 import { accent as accentOf, tint } from './color.js';
 
 const RED = '#FF0000';
@@ -94,20 +95,23 @@ export async function buildReport(p, type) {
 
   const numbered = FR_SECTIONS.filter((s) => /^\d/.test(s.label) && !hidden.has(s.key));
   const num = {}; numbered.forEach((s, i) => { num[s.key] = `${i + 1}.0`; });
-  const title = (k) => FR_SECTIONS.find((s) => s.key === k).label.replace(/^\d+\.0\s*/, '').replace(' (per pipe support)', '');
+  const title = (k) => (modern && k === 'equipment' ? 'Equipment' : FR_SECTIONS.find((s) => s.key === k).label.replace(/^\d+\.0\s*/, '').replace(' (per pipe support)', '')); // Modern: equipment only, no acceptance criteria (user request)
 
   if (!hidden.has('toc')) {
     const rows = [];
-    numbered.forEach((s) => { rows.push([{ text: num[s.key] }, { text: '' }, { text: title(s.key) }, { pageRef: `sec_${s.key}` }]); rows.push([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]); });
+    if (modern) numbered.forEach((s) => rows.push([{ text: num[s.key], bold: true, color: '#13294B' }, { text: title(s.key), align: 'left' }, { pageRef: `sec_${s.key}` }]));
+    else numbered.forEach((s) => { rows.push([{ text: num[s.key] }, { text: '' }, { text: title(s.key) }, { pageRef: `sec_${s.key}` }]); rows.push([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]); });
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: [
       { t: 'heading', text: 'TABLE OF CONTENTS', center: true, underline: true },
-      { t: 'table', widths: [0.6, 0.6, 3.3, 1.4], header: [[{ text: 'Section', bold: true, colSpan: 2 }, { text: '' }, { text: 'Description', bold: true }, { text: 'Page No', bold: true }]], body: rows, align: 'center', size: 10, rowHeight: 14 },
+      modern
+        ? { t: 'table', widths: [0.7, 4, 0.9], header: [[{ text: 'Section', bold: true }, { text: 'Description', bold: true, align: 'left' }, { text: 'Page', bold: true }]], body: rows, align: 'center', size: 10.5 }
+        : { t: 'table', widths: [0.6, 0.6, 3.3, 1.4], header: [[{ text: 'Section', bold: true, colSpan: 2 }, { text: '' }, { text: 'Description', bold: true }, { text: 'Page No', bold: true }]], body: rows, align: 'center', size: 10, rowHeight: 14 },
     ] });
   }
 
   const body = [];
   const H = (k) => body.push({ t: 'heading', text: `${num[k]}      ${title(k)}`, id: `sec_${k}`, toc: true });
-  if (!hidden.has('exec')) { H('exec'); paras(body, R(tx.exec)); if (modern) { body.push(...dashboard(p, 'final', true, false)); model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) }); } }
+  if (!hidden.has('exec')) { H('exec'); paras(body, R(tx.exec)); if (modern) { body.push(...dashboard(p, 'final', false, false)); /* legend moved next to the summary table (user request) */ model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) }); } }
   if (!hidden.has('intro')) { H('intro'); paras(body, R(tx.intro)); }
   if (!hidden.has('objective')) { H('objective'); paras(body, R(tx.objective)); }
   if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); }
@@ -116,14 +120,23 @@ export async function buildReport(p, type) {
 
   if (!hidden.has('equipment')) {
     H('equipment');
-    body.push({ t: 'table', widths: [1, 2.6], body: (tx.equipment || []).map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
+    const eq = (tx.equipment || []).filter(([a]) => !(modern && /evaluation software/i.test(a))); // Modern: equipment only (user request)
+    body.push({ t: 'table', widths: [1, 2.6], body: eq.map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
     body.push({ t: 'spacer', h: 6 });
     body.push(gridTable('Piping calibration block', tx.calibration));
     body.push({ t: 'spacer', h: 6 });
     body.push(gridTable('Probe type - Reference dB', tx.probeRef, true));
     body.push({ t: 'spacer', h: 10 });
-    paras(body, (tx.acceptance || []).map(R).join('\n\n'));
-    body.push({ t: 'bullets', items: p.criteria.bands.map((b) => `${describeBand(b)}  :  ${b.label} Indication`), indent: 60 });
+    // ASME Section V examination record (Art. 4 T-492 / Art. 5 T-591)
+    body.push({ t: 'spacer', h: 4 }, { t: 'subheading', text: 'Examination record (ASME Section V)' }, {
+      t: 'table', widths: [1.5, 2.8], align: 'left', size: 8.5, fullWidth: true,
+      body: ASME_FIELDS.map((f) => { const v = String((p.asme || {})[f.key] || '').trim(); return [{ text: f.label, bold: true }, v ? { text: v } : pend()]; }),
+    });
+    if (modern) body.push({ t: 'subheading', text: 'CUPS indication classification' }, classificationTable(p));
+    if (!modern) {
+      paras(body, (tx.acceptance || []).map(R).join('\n\n'));
+      body.push({ t: 'bullets', items: p.criteria.bands.map((b) => `${describeBand(b)}  :  ${b.label} Indication`), indent: 60 });
+    }
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
   }
 
@@ -191,6 +204,17 @@ export async function buildReport(p, type) {
     }
   }
   return model;
+}
+
+// Classification legend as a clean table (Modern, Equipment section).
+function classificationTable(p) {
+  const rows = [
+    [{ text: '', fill: '#2E7D32' }, { text: 'No significant indication', bold: true, align: 'left' }, { text: 'No measurable wall loss' }, { text: 'Noise or slight indication only', align: 'left' }, { text: 'Routine monitoring', align: 'left' }],
+    ...p.criteria.bands.map((b) => [
+      { text: '', fill: accentOf(b.fill) }, { text: `${b.label} indication`, bold: true, align: 'left' }, { text: `${describeBand(b)} wall loss`, bold: true }, { text: b.meaning || fallback(b).meaning || '', align: 'left' }, { text: bandAction(b), align: 'left' },
+    ]),
+  ];
+  return { t: 'table', widths: [0.12, 1.25, 0.95, 1.5, 2], header: [hdr(['', 'Classification', 'Wall loss', 'Meaning', 'Recommended action'])], body: rows, align: 'center', size: 8.5, fullWidth: true };
 }
 
 // Modern template: one compact sheet per pipe support - title, result

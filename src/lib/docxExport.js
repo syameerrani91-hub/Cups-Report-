@@ -105,7 +105,6 @@ function modernHeader(model, pageW) {
       cell(logo(model.logos.client, 'CLIENT LOGO'), 110, AlignmentType.LEFT),
       new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round((w - 220) * TW), type: WidthType.DXA }, children: [
         para([run(model.headerTitle, { bold: true, size: model.type === 'FR' ? 14 : 12, color: NAVY })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
-        para([run(`${model.reportNo || ''}${model.revision ? `   ·   Rev ${model.revision}` : ''}`, { size: 7.5, color: '#667085' })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
       ] }),
       cell(logo(model.logos.contractor, 'VELOSI LOGO'), 110, AlignmentType.RIGHT),
     ] })] }),
@@ -203,7 +202,7 @@ function blocks(b, avail) {
     case 'heading': {
       if (MOD) {
         const r = run(b.text.replace(/\s{2,}/g, '  '), { bold: true, size: 13, color: NAVY });
-        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(ACCENT), space: 3 } }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
+        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, border: b.center ? undefined : { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(ACCENT), space: 3 } }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
       }
       const r = run(b.text, { bold: true, size: 11, underline: b.underline });
       return [para([b.id ? new Bookmark({ id: b.id, children: [r] }) : r], { align: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, before: 120, after: 160, keepNext: true })];

@@ -125,6 +125,7 @@ export function newProject() {
     finalApproval: { approved: false, by: '', date: '', hash: '' },
     photos: [],
     files: [],
+    asme: {}, // ASME Section V examination record (see lib/asme.js)
     isonic: [], // ISONIC .fmp files with the operator's interpretation
     text: { pr: JSON.parse(JSON.stringify(DEFAULT_PR_TEXT)), fr: JSON.parse(JSON.stringify(DEFAULT_FR_TEXT)) },
     sections: { pr: { hidden: ['summary'] }, fr: { hidden: ['revision'] } }, // revision page off by default (user request)
