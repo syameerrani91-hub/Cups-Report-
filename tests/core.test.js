@@ -124,3 +124,19 @@ test('ISONIC file names give line, pipe support and scan direction', async () =>
   assert.equal(inferPoint('L2950.ps2.upstream.png', pts)?.id, 'b');
   assert.equal(inferPoint('L9999.ps1.upstream.png', pts), null);
 });
+
+test('ISONIC .fmp reader: header, curve, A-scans and %FSH', async () => {
+  const fs = await import('node:fs');
+  const { parseFmp, toFSH } = await import('../src/lib/fmp.js');
+  const buf = fs.readFileSync(new URL('./fixtures/L2950.ps1.downstream.fmp', import.meta.url));
+  const r = await parseFmp(buf, 'L2950.ps1.downstream..fmp');
+  assert.equal(r.date, '24-May-2022');
+  assert.equal(r.operator, 'yuga');
+  assert.equal(r.scans, 400);
+  assert.equal(r.curve[0], 478);
+  assert.deepEqual([r.line, r.ps, r.direction], ['L2950', 'PS-1', 'downstream']);
+  assert.equal(r.peak.raw, 66);
+  assert.equal(r.peak.sample, 28);
+  assert.equal(Math.round(r.peak.fsh * 10) / 10, 12.9);
+  assert.equal(Math.round(toFSH(511)), 100);
+});

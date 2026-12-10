@@ -27,6 +27,7 @@ dashboard to move a project to another computer, and **Restore backup** to load 
   (a short line id such as `L2950` matches a longer line no. that contains it). Confirm as usual.
 - Scans are ordered Upstream, then Downstream, and a pair shares one page in the Final report,
   each titled with its direction. The direction can be changed per scan in Photos & CUPS Scans.
+- **ISONIC Viewer** (sidebar): open `.fmp` files, view the B-scan (x = scan length in mm from the file header, y = sample, 0 at the bottom) and the A-scan with the stored reference curve. Click the indication to read H (%FSH = raw × 100 / 511, as ISONIC) and ΔVC (dB vs the reference curve), type the label (e.g. "31% Wall Loss Noted"), and add the image to the report as a CUPS scan or download it as PNG. Viewing only: no wall loss is calculated.
 - `tools/isonic/fmp_reader.py` is a prototype reader for the raw `.fmp` files (header + 400 A-scans).
   Field meanings are not yet confirmed against the ISONIC software, so it is not used in reports.
 

@@ -10,6 +10,7 @@ import PhotoManager from './components/PhotoManager.jsx';
 import Comparison from './components/Comparison.jsx';
 import QCPanel from './components/QCPanel.jsx';
 import ReportStudio from './components/ReportStudio.jsx';
+import IsonicViewer from './components/IsonicViewer.jsx';
 
 const NAV = [
   { key: 'project', label: 'Project Information', n: '1' },
@@ -82,6 +83,7 @@ export default function App() {
         </div>
         <nav>
           <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
+          <button className={`nav-item ${view === 'isonic' ? 'active' : ''}`} onClick={() => setView('isonic')}><span className="nav-n">〰</span>ISONIC Viewer</button>
           {project && (
             <>
               <div className="nav-project" title={project.info.projectNo}>
@@ -104,8 +106,10 @@ export default function App() {
         </div>
       </aside>
       <main className="main">
-        {view === 'dashboard' || !project ? (
-          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} />
+        {view === 'isonic' ? (
+          <IsonicViewer project={project} update={update} toast={toast} />
+        ) : view === 'dashboard' || !project ? (
+          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} openViewer={() => setView('isonic')} />
         ) : (
           <>
             {view === 'project' && <ProjectForm {...ctx} />}
