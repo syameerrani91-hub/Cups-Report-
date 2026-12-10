@@ -1,7 +1,7 @@
 // Builds a renderer-neutral report model from project data. Both the PDF and
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
-import { recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
+import { EQUIPMENT_HEAD, defaultEquipment, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
 import { accent as accentOf, tint } from './color.js';
@@ -55,6 +55,7 @@ export async function buildReport(p, type) {
         dateLine: p.info.startDate && p.info.endDate ? `Inspection date: ${longDate(p.info.startDate)} - ${longDate(p.info.endDate)}` : `Inspection date: ${PENDING}`,
         signers,
         modernTitle: isFR ? 'Final Inspection Report' : 'Preliminary Inspection Report',
+        clientLogo: logos.client, contractorLogo: logos.contractor, clientName: p.info.clientName || '', contractorName: p.info.contractor || '', draft: qc.errors > 0 || (isFR && !approvalValid(p)),
         modernSub: `${p.info.technique || 'CUPS'} on ${String(p.info.scopeTitle || 'selected pipe supports').toLowerCase()}`,
         info: [
           ['Client', p.info.clientName || PENDING], ['Platform / Asset', p.info.platform || PENDING],
@@ -120,7 +121,8 @@ export async function buildReport(p, type) {
   if (!hidden.has('equipment')) {
     H('equipment');
     const eq = (tx.equipment || []).filter(([a]) => !(modern && /evaluation software/i.test(a))); // Modern: equipment only (user request)
-    body.push({ t: 'table', widths: [1, 2.6], body: eq.map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
+    if (modern) body.push(equipmentTable(p, tx));
+    else body.push({ t: 'table', widths: [1, 2.6], body: eq.map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
     body.push({ t: 'spacer', h: 6 });
     body.push(gridTable('Piping calibration block', tx.calibration));
     body.push({ t: 'spacer', h: 6 });
@@ -200,6 +202,21 @@ export async function buildReport(p, type) {
   return model;
 }
 
+// Modern equipment register: Item | Brand | Model | Serial No. Blank cells are
+// Pending Verification. Empty CUPS-unit model/S/N fall back to the old
+// "Model – S/N 123" text from the Equipment grid (no values are invented).
+function equipmentTable(p, tx) {
+  const g = p.equipmentList && p.equipmentList.length > 1 ? p.equipmentList : defaultEquipment();
+  const old = ((tx.equipment || []).find(([a]) => /cups equipment/i.test(a)) || [])[1] || '';
+  const m = old.match(/^(.*?)\s*[–-]\s*S\/?N[:\s]*([\w-]+)/i);
+  const rows = g.slice(1).filter((r) => r.some((x) => String(x || '').trim())).map((r, i) => {
+    const c = [0, 1, 2, 3].map((j) => String(r[j] || '').trim());
+    if (/cups unit/i.test(c[0]) && m) { if (!c[2]) c[2] = m[1].trim(); if (!c[3]) c[3] = m[2]; }
+    return [{ text: c[0] || PENDING, bold: true, color: c[0] ? NAVY : RED }, ...c.slice(1).map((v) => (v ? { text: v } : pend()))];
+  });
+  return { t: 'table', style: 'ledger', widths: [1.1, 1.2, 1.4, 1.4], header: [EQUIPMENT_HEAD.map((x) => ({ text: x }))], body: rows, align: 'left', size: 9, fullWidth: true };
+}
+
 // Modern: tone (text colour + soft pill fill) per result category.
 function tone(p, k) {
   if (k.key === 'band') { const b = bandFor(k.label, p.criteria); const fg = accentOf(b?.fill || '#555555'); return { fg, bg: tint(fg, 0.86), label: k.label }; }
@@ -247,12 +264,12 @@ function frLedger(p) {
       { ...noMm(thkCell(r, 'nominal')), align: 'right' }, { ...noMm(thkCell(r, 'remaining')), align: 'right' },
       { text: r?.surface || 'N/A' },
       wlc,
-      k.key === 'pending' ? pend() : { text: t.label, pill: t },
+      k.key === 'pending' ? pend() : { text: t.label, pill: t, inset: 8 },
       { text: rem, color: '#475467', size: 7.5 },
     ];
   });
   const h = (text, align) => ({ text, align });
-  return { t: 'table', style: 'ledger', widths: [0.28, 1.45, 0.42, 0.66, 0.74, 0.88, 0.78, 1.06, 1.25], header: [[h('#'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h('Wall loss'), h('Classification'), h('Remarks')]], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
+  return { t: 'table', style: 'ledger', widths: [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.72, 1.12, 1.24], header: [[h('No'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h('Wall loss'), h('Classification'), h('Remarks')]], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
 }
 
 // Modern template: one compact sheet per pipe support - title, result
@@ -270,7 +287,6 @@ async function modernSheet(p, pt, rec, i, n, heading) {
   const close = acc[0] || bot[0];
   const items = [await slot('general', gen[0]), { ...(await slot('access', close)), caption: close && close.caption && close.caption !== catLabel(close.category) ? close.caption : 'Close View' }];
   // only these two are printed in the Modern sheet (user request); other photos stay in the project for Classic
-  blocks.push({ t: 'subheading', text: 'Site photographs' }, { t: 'photos', small: true, cols: 2, rows: chunk(items, 2) });
   const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
   if (scans.length || rec.status === 'Completed') {
     const its = [];
@@ -279,6 +295,8 @@ async function modernSheet(p, pt, rec, i, n, heading) {
     // keep the heading with the first row of scans
     blocks.push({ t: 'group', blocks: [{ t: 'subheading', text: 'CUPS scan results' }, rows[0]] }, ...rows.slice(1));
   }
+  // site photographs below the scans (user request)
+  blocks.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Site photographs' }, { t: 'photos', small: true, cols: 2, rows: chunk(items, 2) }] });
   return blocks;
 }
 
@@ -289,7 +307,7 @@ const compactPS = (s) => String(s || '').replace(/^PS-?/i, 'PS');
 const psLong = (s) => { const m = String(s || '').match(/(\d+)/); return m ? `PIPE SUPPORT-${m[1]}` : s || PENDING; };
 function paras(arr, text) { String(text || '').split(/\n\s*\n/).filter((t) => t.trim()).forEach((t) => arr.push({ t: 'para', text: t.trim(), justify: true })); }
 function hdr(labels, opts = {}) { return labels.map((l) => ({ text: l, bold: true, fill: opts.fill === undefined ? HEAD_FILL : opts.fill })); }
-const mm = (v) => { const n = parseNum(v); return n === null ? null : `${n}mm`; };
+const mm = (v) => { const n = parseNum(v); return n === null ? null : `${n.toFixed(2)}mm`; }; // thickness readings always 2 d.p. (user request)
 
 function gridTable(label, grid, shadeEmpty = false) {
   if (!grid || !grid.length) return { t: 'spacer', h: 0 };
@@ -492,5 +510,5 @@ function banner(p, pt, rec) {
   else if (c.key === 'none') { title = 'NO SIGNIFICANT INDICATION'; fill = NONE.fill; color = NONE.text; sub = rec?.resultText || 'No wall degradation detected'; }
   else { title = 'RESULT PENDING VERIFICATION'; fill = '#EEEEEE'; color = '#C00000'; sub = ''; }
   const nom = parseNum(rec?.refBasis === 'verified' ? rec?.refWT : rec?.nominalWT), rem = parseNum(rec?.remainingWT);
-  return { t: 'banner', title, sub, fill, color, wl: wl, gaugeFill: band ? band.fill : fill, thk: nom !== null && rem !== null ? `Nominal ${nom} mm  ·  Remaining ${rem} mm` : '' };
+  return { t: 'banner', title, sub, fill, color, wl: wl, gaugeFill: band ? band.fill : fill, thk: nom !== null && rem !== null ? `Nominal ${nom.toFixed(2)} mm  ·  Remaining ${rem.toFixed(2)} mm` : '' };
 }

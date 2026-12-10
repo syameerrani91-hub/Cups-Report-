@@ -102,6 +102,10 @@ export const DEFAULT_PR_TEXT = {
   summary: 'A total of {{total}} pipe supports were screened using Corrosion Under Pipe Support (CUPS) technique at {{platform}} between {{startDate}} and {{endDate}}. {{indications}} pipe supports show wall-loss indications ({{minor}} Minor, {{major}} Major, {{severe}} Severe) and {{restricted}} pipe supports had restricted scan areas. These results are preliminary and subject to verification in the Final Inspection Report.',
 };
 
+// Equipment register printed in the Modern FR (Item | Brand | Model | Serial No.).
+export const EQUIPMENT_HEAD = ['Item', 'Brand', 'Model', 'Serial No.'];
+export const defaultEquipment = () => [EQUIPMENT_HEAD, ['CUPS unit', '', '', ''], ['Probe', '', '', ''], ['Encoder', '', '', '']];
+
 export function newProject() {
   const now = new Date().toISOString();
   return {

@@ -306,11 +306,22 @@ function blocks(b, avail) {
 
 function modernCover(b, avail) {
   const out = [];
-  const lc = (l, align) => new TableCell({ borders: noBorders, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children: l ? [img(l, 170, 70)] : [] })] });
-  out.push(new Table({ columnWidths: [avail / 2, avail / 2].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [lc(b.logos[0], AlignmentType.LEFT), lc(b.logos[1], AlignmentType.RIGHT)] })] }));
-  out.push(new Paragraph({ spacing: { before: 1200, after: 120 }, border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: hex(ACCENT), space: 6 } }, children: [run(b.modernTitle, { size: 30, bold: true, color: NAVY })] }));
-  out.push(para([run(b.modernSub, { size: 14, color: '#344054' })], { before: 200, after: 60 }));
-  out.push(para([run(b.info[1][1], { size: 12, bold: true, color: '#667085' })], { after: 600 }));
+  // Logo card: client (left) | inspection contractor (right), on a navy band with the title.
+  const C = AlignmentType.CENTER;
+  const lc = (l, name, cap, ph, side) => new TableCell({ borders: { top: NONE, bottom: NONE, left: side === 'r' ? { style: BorderStyle.SINGLE, size: 4, color: 'E4E7EC' } : NONE, right: NONE }, shading: shade('#FFFFFF'), verticalAlign: VerticalAlign.CENTER, margins: { top: 240, bottom: 200, left: 100, right: 100 }, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [
+    new Paragraph({ alignment: C, spacing: { after: 120 }, children: l ? [img(l, avail / 2 - 70, 56)] : b.draft || !name ? [run(`${ph} LOGO`, { size: 7, bold: true, color: '#A7AFBD' })] : [run(name, { size: 15, bold: true, color: NAVY })] }),
+    new Paragraph({ alignment: C, children: [new TextRun({ text: cap, font: FONT, size: 13, bold: true, color: '667085', characterSpacing: 20 })] }),
+  ] });
+  const band = (children) => new TableRow({ children: [new TableCell({ columnSpan: 2, borders: noBorders, shading: shade(NAVY), margins: { top: 120, bottom: 300, left: 200, right: 200 }, children })] });
+  out.push(new Table({ columnWidths: [avail / 2, avail / 2].map((x) => Math.round(x * TW)), rows: [
+    new TableRow({ children: [lc(b.clientLogo, b.clientName, 'CLIENT', 'CLIENT', 'l'), lc(b.contractorLogo, b.contractorName, 'INSPECTION CONTRACTOR', (b.contractorName || 'CONTRACTOR').toUpperCase(), 'r')] }),
+    band([
+      para([new TextRun({ text: `${b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] + '  ·  ' : ''}CUPS INSPECTION`, font: FONT, size: 17, bold: true, color: '8FB4E8', characterSpacing: 24 })], { before: 360, after: 80 }),
+      new Paragraph({ spacing: { after: 160 }, border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: '4F8FDB', space: 6 } }, children: [run(b.modernTitle, { size: 28, bold: true, color: '#FFFFFF' })] }),
+      para([run(b.modernSub, { size: 13, color: '#D5DEEC' })], { before: 120, after: 0 }),
+    ]),
+  ] }));
+  out.push(para([], { after: 500 }));
   const cellOf = (children, width, o = {}) => new TableCell({ borders: mBorders, verticalAlign: VerticalAlign.CENTER, shading: shade(o.fill), width: { size: Math.round(width * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 100, right: 100 }, children });
   const lab = (t, w) => cellOf([para([run(t, { bold: true, color: NAVY })], { after: 0, line: 260 })], w, { fill: '#EEF2F8' });
   const iw = [avail * 0.3, avail * 0.7];
