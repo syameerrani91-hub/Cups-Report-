@@ -80,6 +80,8 @@ export default function App() {
   useEffect(() => { const h = () => setMenu(null); window.addEventListener('click', h); return () => window.removeEventListener('click', h); }, []);
   const qcPR = project ? runQC(project, 'PR') : null;
   const qcFR = project && project.finalCreated ? runQC(project, 'FR') : null;
+  // Same report type the QC page opens on, so the pill and the page show the same numbers.
+  const qcNav = project ? (project.finalCreated && project.activeType === 'FR' ? { t: 'FR', r: qcFR } : { t: 'PR', r: qcPR }) : null;
 
   return (
     <div className="app">
@@ -123,7 +125,7 @@ export default function App() {
                       {NAV.map((n) => (
                         <button key={n.key} className={`nav-item sub ${view === n.key ? 'active' : ''}`} onClick={() => setView(n.key)}>
                           <span className="nav-n">{n.n}</span>{n.label}
-                          {n.key === 'qc' && qcPR && <span className={`nav-pill ${(qcFR || qcPR).errors ? 'err' : 'ok'}`}>{(qcFR || qcPR).errors || '✓'}</span>}
+                          {n.key === 'qc' && qcNav && <QcPill t={qcNav.t} r={qcNav.r} />}
                         </button>
                       ))}
                     </div>
@@ -159,4 +161,10 @@ export default function App() {
       {toastNode}
     </div>
   );
+}
+
+function QcPill({ t, r }) {
+  const kind = r.errors ? 'err' : r.warnings ? 'warn' : 'ok';
+  const title = `${t === 'FR' ? 'Final' : 'Preliminary'} report: ${r.errors} error(s), ${r.warnings} warning(s)`;
+  return <span className={`nav-pill ${kind}`} title={title}>{r.errors ? `${r.errors} ✖` : r.warnings ? `${r.warnings} ▲` : '✓'}</span>;
 }

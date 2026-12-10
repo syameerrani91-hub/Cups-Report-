@@ -81,9 +81,9 @@ export default function DataManager({ project: p, update, toast, setView }) {
           <table className="tbl data">
             <thead>
               <tr>
-                <th><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th>No.</th><th>Line No.</th><th>Pipe Size</th><th>Deck Area</th><th>Insp. Point</th><th>Status</th>
+                <th className="stk stk-1"><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th className="stk stk-2">No.</th><th className="stk stk-3">Line No.</th><th>Pipe Size</th><th>Deck Area</th><th>Insp. Point</th><th>Status</th>
                 {isFinal ? <><th>Nominal WT (mm)</th><th>Reference basis</th><th>Calculated WL</th></> : <><th>Measured Thk (mm)</th><th>Probe Used</th></>}
-                <th>Wall Loss (%)</th><th>Result text (if no %)</th><th>Classification</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
+                <th>Wall Loss (%)</th><th>Classification</th><th>Result text (if no %)</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
               </tr>
             </thead>
             <tbody>
@@ -98,15 +98,15 @@ export default function DataManager({ project: p, update, toast, setView }) {
                 const restricted = r.status !== 'Completed';
                 return (
                   <tr key={pt.id} className={`${restricted ? 'row-restricted' : ''} ${r.verified ? '' : 'row-unverified'} ${picked.has(pt.id) ? 'row-picked' : ''}`}>
-                    <td><input type="checkbox" checked={picked.has(pt.id)} onChange={() => pick(pt.id)} /></td>
-                    <td className="nowrap">{i + 1}
-                      <div className="mv"><button className="btn tiny ghost" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost" onClick={() => move(i, 1)}>▼</button></div>
+                    <td className="stk stk-1"><input type="checkbox" checked={picked.has(pt.id)} onChange={() => pick(pt.id)} /></td>
+                    <td className="nowrap stk stk-2">{i + 1}
+                      <div className="mv"><button className="btn tiny ghost mv-b" title="Move up" aria-label="Move up" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost mv-b" title="Move down" aria-label="Move down" onClick={() => move(i, 1)}>▼</button></div>
                     </td>
-                    <td><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={pt.lineNo ? 'w-line' : 'w-line req'} /></td>
+                    <td className="stk stk-3"><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={pt.lineNo ? 'w-line' : 'w-line req'} /></td>
                     <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="w-s" /></td>
                     <td><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="w-m" /></td>
                     <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={pt.point ? 'w-s' : 'w-s req'} /></td>
-                    <td><select value={r.status} onChange={(e) => setRec(pt.id, 'status', e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+                    <td><select className="w-status" value={r.status} onChange={(e) => setRec(pt.id, 'status', e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
                     {isFinal ? (
                       <>
                         <td><Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={!r.nominalWT && !restricted ? 'w-s req' : 'w-s'} placeholder="mm" /><div className="muted tiny-t">Remaining:</div><Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className={!r.remainingWT && !restricted ? 'w-s req' : 'w-s'} placeholder="mm" /></td>
@@ -128,7 +128,6 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       </>
                     )}
                     <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-s" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}</td>
-                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="w-m" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} /></td>
                     <td className="nowrap">
                       {cls.label ? <ClassBadge label={cls.label} p={p} /> : wl !== null ? <Badge kind="red" title={cls.reason || crit?.reason}>{PENDING}</Badge> : <span className="muted">—</span>}
                       {!restricted && wl !== null && (
@@ -138,6 +137,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       )}
                       {r.classReported && cls.label && r.classReported !== cls.label && <div><Badge kind="amber" title="Classification stated in the imported source data">source: {r.classReported}</Badge></div>}
                     </td>
+                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="w-m" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} /></td>
                     <td><select value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="" />{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
                     <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="w-m" /></td>
                     <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => update((d) => { (isFinal ? d.final : d.prelim)[pt.id].verified = e.target.checked; })} title={r.source} /></td>
@@ -150,13 +150,13 @@ export default function DataManager({ project: p, update, toast, setView }) {
           {!vis.length && <div className="empty">No records. Add inspection points manually or import a spreadsheet in the Data Upload Centre.</div>}
         </div>
       )}
-      <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Values you type are marked as manual and are never overwritten by later imports. {isFinal && 'Calculated wall loss is shown for checking only - it is copied into the report value only when you press "Use".'}</p>
+      <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Line No. stays fixed on the left while you scroll sideways. Values you type are marked as manual and are never overwritten by later imports. {isFinal && 'Calculated wall loss is shown for checking only - it is copied into the report value only when you press "Use".'}</p>
     </div>
   );
 }
 
 export function ClassBadge({ label, p }) {
   const b = p.criteria.bands.find((x) => x.label === label);
-  if (!b) return <Badge kind={label === 'Restricted' ? 'red' : 'grey'}>{label}</Badge>;
+  if (!b) return <Badge kind={label === 'Restricted' ? 'purple' : 'grey'}>{label}</Badge>;
   return <span className="badge" style={{ background: b.fill, color: b.text, border: '1px solid #0002' }}>{label}</span>;
 }

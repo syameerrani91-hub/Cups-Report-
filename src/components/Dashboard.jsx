@@ -31,7 +31,7 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
     { label: 'Minor', value: agg.minor, color: col('Minor', '#D9E1F2') },
     { label: 'Major', value: agg.major, color: col('Major', '#FFF2CC') },
     { label: 'Severe', value: agg.severe, color: col('Severe', '#FF6600') },
-    { label: 'Restricted / not inspected', value: agg.restricted, color: '#B71C1C' },
+    { label: 'Restricted / not inspected', value: agg.restricted, color: '#7E6BB0' },
     { label: 'Pending', value: agg.pending, color: '#A7AFBD' },
   ];
   const pipeline = ['Draft', 'Pending Review', 'Approved', 'Issued'].map((st) => ({ st, n: projects.filter((p) => p.status === st).length }));
