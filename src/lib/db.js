@@ -58,6 +58,7 @@ export function allBlobIds(p) {
   const ids = new Set();
   (p.photos || []).forEach((x) => x.blobId && ids.add(x.blobId));
   (p.files || []).forEach((x) => x.blobId && ids.add(x.blobId));
+  (p.isonic || []).forEach((x) => x.blobId && ids.add(x.blobId));
   (p.generated || []).forEach((x) => x.blobId && ids.add(x.blobId));
   Object.values(p.logos || {}).forEach((x) => x && ids.add(x));
   ['pr', 'fr'].forEach((t) => ['prepared', 'reviewed', 'approved'].forEach((r) => {

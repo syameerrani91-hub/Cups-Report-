@@ -125,6 +125,7 @@ export function newProject() {
     finalApproval: { approved: false, by: '', date: '', hash: '' },
     photos: [],
     files: [],
+    isonic: [], // ISONIC .fmp files with the operator's interpretation
     text: { pr: JSON.parse(JSON.stringify(DEFAULT_PR_TEXT)), fr: JSON.parse(JSON.stringify(DEFAULT_FR_TEXT)) },
     sections: { pr: { hidden: ['summary'] }, fr: { hidden: [] } },
     options: { frRestrictedLast: true, frScanOnOwnPage: true, template: 'modern' },

@@ -95,9 +95,9 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
       <div className="flow">
         {[
           ['Project Information', 'Report numbers, dates, sign-off, logos, criteria'],
-          ['Data Upload Centre', 'Excel / PDF / Word, photos and ISONIC scans'],
-          ['Inspection Data', 'Preliminary and Final kept separate'],
-          ['Photos & CUPS Scans', 'Auto-arranged per pipe support'],
+          ['ISONIC Interpretation', 'Open .fmp files, mark the indication, enter the result'],
+          ['Results Table', 'Filled from the interpretation - check and verify'],
+          ['Photos', 'Add site photographs; scan images are already placed'],
           ['PR → FR Comparison', 'Compare, verify and approve'],
           ['QC Validation', 'Clear errors before issue'],
           ['Preview & Export', 'PDF · Word · Excel'],

@@ -1,9 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, FileButton } from './ui.jsx';
 import { parseFmp, toFSH, dbVsCurve, value } from '../lib/fmp.js';
-import { inferPoint, dirLabel, sha256, imageSize } from '../lib/images.js';
-import { putBlob } from '../lib/db.js';
-import { uid } from '../lib/model.js';
+import { dirLabel, sha256, imageSize } from '../lib/images.js';
+import { putBlob, getBlob, deleteBlob } from '../lib/db.js';
+import { uid, addPoint, STATUSES } from '../lib/model.js';
+import { applyIsonicToPoint } from '../lib/isonicResults.js';
+import { normLine, normPoint } from '../lib/calc.js';
 
 // ---- colour maps: t in 0..1 -> [r,g,b] ----
 const stops = (s) => (t) => {
@@ -142,7 +144,9 @@ function renderSnapshot(rec, mark, label, opts) {
   return c;
 }
 
-export default function IsonicViewer({ project, update, toast }) {
+const blankInterp = () => ({ pointId: '', status: 'Completed', measuredThk: '', wallLoss: '' });
+
+export default function IsonicViewer({ project, update, toast, setView }) {
   const [recs, setRecs] = useState([]);
   const [sel, setSel] = useState(0);
   const [scan, setScan] = useState(0);
@@ -155,11 +159,32 @@ export default function IsonicViewer({ project, update, toast }) {
   const [showCurve, setShowCurve] = useState(true);
   const [drag, setDrag] = useState(false);
   const [preview, setPreview] = useState('');
+  const [form, setForm] = useState(blankInterp());
+  const [saving, setSaving] = useState(false);
+  const entries = project?.isonic || [];
+  const entryOf = (r) => (r && r.entryId ? entries.find((x) => x.id === r.entryId) : null);
   const bRef = useRef(); const aRef = useRef();
   const rec = recs[sel];
   const opts = { gainDb, pal, fullScale, showCurve };
 
-  const select = (r, i) => { setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setSel(i); setScan(r.peak.scan); setMark(null); setHover(null); setLabel(''); };
+  const guessPoint = (r) => {
+    if (!project) return '';
+    const iso = normLine(r.line); const ps = r.ps ? normPoint(r.ps) : '';
+    const c = project.points.filter((p) => iso.length >= 4 && normLine(p.lineNo).includes(iso) && (!ps || normPoint(p.point) === ps));
+    return c.length === 1 ? c[0].id : r.line ? 'new' : '';
+  };
+  const select = (r, i) => {
+    const e = entryOf(r); const it = e?.interp;
+    setSel(i); setHover(null);
+    if (it) {
+      setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
+      setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || '');
+      setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+    } else {
+      setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel('');
+      setForm({ ...blankInterp(), pointId: guessPoint(r) });
+    }
+  };
   const load = async (files) => {
     const out = [];
     for (const f of files) {
@@ -168,9 +193,45 @@ export default function IsonicViewer({ project, update, toast }) {
     }
     if (!out.length) return;
     out.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
+    if (project) {
+      // keep the files with the project so the interpretation can be reopened later
+      const add = [];
+      for (const r of out) {
+        const f = files.find((x) => x.name === r.fileName);
+        const hash = await sha256(f);
+        const dup = entries.find((x) => x.hash === hash) || add.find((x) => x.hash === hash);
+        if (dup) { r.entryId = dup.id; continue; }
+        const blobId = uid('blob'); await putBlob(blobId, f);
+        const id = uid('iso'); r.entryId = id;
+        add.push({ id, fileName: r.fileName, blobId, hash, direction: r.direction, pointId: '', interp: null, scanPhotoId: null, savedAt: '' });
+      }
+      if (add.length) update((d) => { d.isonic = [...(d.isonic || []), ...add]; });
+      const open = new Set(recs.map((x) => x.entryId).filter(Boolean));
+      const fresh = out.filter((r) => !open.has(r.entryId));
+      if (!fresh.length) { toast('These files are already open'); return; }
+      setRecs((r) => { const n = [...r, ...fresh]; select(fresh[0], r.length); return n; });
+      toast(`${fresh.length} ISONIC file(s) added to this project`);
+      return;
+    }
     setRecs((r) => { const n = [...r, ...out]; select(out[0], r.length); return n; });
     toast(`${out.length} ISONIC file(s) opened`);
   };
+
+  // Reopen the project's ISONIC files.
+  useEffect(() => {
+    let live = true;
+    setRecs([]); setSel(0);
+    (async () => {
+      const out = [];
+      for (const e of project?.isonic || []) {
+        try { const b = await getBlob(e.blobId); if (!b) continue; const r = await parseFmp(await b.arrayBuffer(), e.fileName); r.entryId = e.id; out.push(r); } catch { /* unreadable file is skipped */ }
+      }
+      if (!live || !out.length) return;
+      out.sort((a, b) => a.fileName.localeCompare(b.fileName, undefined, { numeric: true }));
+      setRecs(out); select(out[0], 0);
+    })();
+    return () => { live = false; };
+  }, [project?.id]); // eslint-disable-line
 
   useEffect(() => {
     if (!rec || !bRef.current) return;
@@ -235,25 +296,69 @@ export default function IsonicViewer({ project, update, toast }) {
     const b = await snapshotBlob(); const a = document.createElement('a');
     a.href = URL.createObjectURL(b); a.download = `${fileBase(rec)}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   };
-  const addToReport = async () => {
-    const blob = await snapshotBlob();
-    const file = new File([blob], `${fileBase(rec)}.png`, { type: 'image/png' });
-    const hash = await sha256(file);
-    if (project.photos.some((x) => x.hash === hash)) return toast('This exact image is already in the project', 'error');
-    const blobId = uid('blob'); await putBlob(blobId, file);
-    const { width, height } = await imageSize(file).catch(() => ({}));
-    const pt = inferPoint(file.name, project.points);
-    update((d) => { d.photos.push({ id: uid('ph'), blobId, hash, fileName: file.name, kind: 'scan', width, height, pointId: pt?.id || null, category: 'scan', caption: 'CUPS Scan Image', order: Date.now(), annotations: [], direction: rec.direction, assignSource: pt ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString() }); });
-    toast(pt ? `Added as CUPS scan for ${pt.lineNo} / ${pt.point}${rec.direction ? ` (${dirLabel(rec.direction)})` : ''} - confirm it in Photos & CUPS Scans` : 'Added to the image library as a CUPS scan - assign it in Photos & CUPS Scans');
+
+
+  const removeFile = () => {
+    const e = entryOf(rec);
+    if (!window.confirm(`Remove ${rec.fileName} from this project?${e?.interp ? '\nThe result already in the results table and the scan image are kept.' : ''}`)) return;
+    if (e) { update((d) => { d.isonic = (d.isonic || []).filter((x) => x.id !== e.id); }); deleteBlob(e.blobId).catch(() => {}); }
+    const n = recs.filter((_, i) => i !== sel); setRecs(n);
+    if (n.length) select(n[Math.min(sel, n.length - 1)], Math.min(sel, n.length - 1)); else setMark(null);
+  };
+
+  const saveInterp = async () => {
+    const e = entryOf(rec);
+    if (!e) return toast('This file is not part of the project - open it again', 'error');
+    if (!form.pointId) return toast('Choose the pipe support this scan belongs to', 'error');
+    if (form.status === 'Completed' && !mark) return toast('Mark the indication on the B-scan first', 'error');
+    const existing = form.pointId !== 'new' ? project.points.find((p) => p.id === form.pointId) : null;
+    if (existing && project.prelim[existing.id]?.verified && !window.confirm(`${existing.lineNo} / ${existing.point} is already verified in the results table, so its values will NOT be changed.\n\nSave the interpretation and scan image anyway?`)) return;
+    setSaving(true);
+    try {
+      let photo = null;
+      if (form.status === 'Completed' || mark) {
+        const blob = await snapshotBlob();
+        const file = new File([blob], `${fileBase(rec)}.png`, { type: 'image/png' });
+        const blobId = uid('blob'); await putBlob(blobId, file);
+        const { width, height } = await imageSize(file).catch(() => ({}));
+        photo = { id: uid('ph'), blobId, hash: await sha256(file), fileName: file.name, kind: 'scan', width, height, category: 'scan', caption: 'CUPS Scan Image', order: Date.now(), annotations: [], direction: rec.direction, assignSource: 'isonic', confirmed: true, uploadedAt: new Date().toISOString() };
+      }
+      const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
+      const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
+      const stamp = new Date().toISOString();
+      const interp = { status: form.status, measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, gainDb, fullScale, pal };
+      const mutate = (d) => {
+        let pid = form.pointId;
+        if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
+        if (newPt) pid = newPt.id;
+        if (old) d.photos = d.photos.filter((x) => x.id !== old.id);
+        if (photo) d.photos.push({ ...photo, pointId: pid });
+        const x = d.isonic.find((y) => y.id === e.id);
+        Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp });
+        return applyIsonicToPoint(d, pid);
+      };
+      const res = mutate(structuredClone(project)); // same change on a copy, to report what happened
+      update(mutate);
+      if (old) deleteBlob(old.blobId).catch(() => {});
+      if (newPt) setForm((f) => ({ ...f, pointId: newPt.id }));
+      const name = existing ? `${existing.lineNo} / ${existing.point}` : `${rec.line} / ${rec.ps || 'PS-1'}`;
+      if (existing && project.prelim[existing.id]?.verified) toast(`Saved. ${name} is verified, so the results table was not changed`);
+      else if (res.kept && res.kept.length) toast(`Saved to ${name}. Kept your own table values for: ${res.kept.join(', ')}`);
+      else toast(`Saved to the results table: ${name}`);
+    } catch (err) { toast(`Save failed: ${err.message}`, 'error'); }
+    finally { setSaving(false); }
   };
 
   return (
     <div className="page wide iso">
       <div className="page-head">
-        <div><h1>ISONIC Viewer</h1><p className="muted">Open ISONIC <code>.fmp</code> files, click the indication, type the label, and add the picture to the report. Viewing only - inspection data is not changed.</p></div>
+        <div><h1>{project ? 'ISONIC Interpretation' : 'ISONIC Viewer'}</h1><p className="muted">{project
+          ? <>Open the <code>.fmp</code> files, click the indication, enter the result and press <b>Save to results table</b>. The result goes into the preliminary results table and the picture becomes the CUPS scan image of that pipe support.</>
+          : <>Open ISONIC <code>.fmp</code> files, click the indication, type the label and download the picture. Open a project to save results into its report.</>}</p></div>
         <div className="row gap">
           <FileButton className="btn primary" accept=".fmp" multiple onFiles={load}>Open .fmp files</FileButton>
-          {recs.length > 0 && <button className="btn" onClick={() => { setRecs([]); setSel(0); setMark(null); setHover(null); }}>Clear</button>}
+          {project && setView && <button className="btn" onClick={() => setView('data')}>Results table →</button>}
+          {!project && recs.length > 0 && <button className="btn" onClick={() => { setRecs([]); setSel(0); setMark(null); setHover(null); }}>Clear</button>}
         </div>
       </div>
 
@@ -272,6 +377,7 @@ export default function IsonicViewer({ project, update, toast }) {
                 <div className="row gap wrap">
                   {r.direction && <span className={`dir-chip ${r.direction}`}>{dirLabel(r.direction)}</span>}
                   <span className="muted tiny-t">{r.date}</span>
+                  {project && (() => { const e = entryOf(r); return e?.interp ? <span className="badge badge-green" title="Saved to the results table">✓ {e.interp.status === 'Completed' ? (e.interp.wallLoss ? `${e.interp.wallLoss.replace(/%$/, '')}%` : 'saved') : e.interp.status}</span> : <span className="badge badge-grey">to do</span>; })()}
                 </div>
               </button>
             ))}
@@ -310,22 +416,44 @@ export default function IsonicViewer({ project, update, toast }) {
               </div>
 
               <div>
-                <Card title="Report image" className="iso-card">
-                  <label className="field"><span className="field-label">Label (typed by operator)</span>
-                    <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. 31% Wall Loss Noted" disabled={!mark} />
+                <Card title={project ? 'Interpretation' : 'Report image'} className="iso-card">
+                  {project && (
+                    <div className="iso-form">
+                      <label className="field"><span className="field-label">Pipe support</span>
+                        <select value={form.pointId} onChange={(e) => setForm({ ...form, pointId: e.target.value })} className={form.pointId ? '' : 'req'}>
+                          <option value="">- choose -</option>
+                          {rec.line && <option value="new">+ New: {rec.line} / {rec.ps || 'PS-1'}</option>}
+                          {project.points.map((p) => <option key={p.id} value={p.id}>{p.lineNo || '(no line no.)'} / {p.point}</option>)}
+                        </select>
+                      </label>
+                      <div className="iso-form-row">
+                        <label className="field"><span className="field-label">Status</span>
+                          <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
+                        </label>
+                        <label className="field"><span className="field-label">Measured thk (mm)</span>
+                          <input value={form.measuredThk} onChange={(e) => setForm({ ...form, measuredThk: e.target.value })} placeholder="mm" />
+                        </label>
+                        <label className="field"><span className="field-label">Wall loss (%)</span>
+                          <input value={form.wallLoss} onChange={(e) => setForm({ ...form, wallLoss: e.target.value })} placeholder={form.status === 'Completed' ? 'e.g. 31' : 'n/a'} disabled={form.status !== 'Completed'} />
+                        </label>
+                      </div>
+                    </div>
+                  )}
+                  <label className="field"><span className="field-label">{project ? 'Result / label on picture' : 'Label (typed by operator)'}</span>
+                    <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder={form.status === 'Completed' ? 'e.g. 31% Wall Loss Noted' : 'e.g. Restricted scan area'} disabled={!mark && (!project || form.status === 'Completed')} />
                   </label>
-                  {!mark && <div className="muted tiny-t" style={{ marginTop: 4 }}>Mark the indication first.</div>}
+                  {!mark && form.status === 'Completed' && <div className="muted tiny-t" style={{ marginTop: 4 }}>Mark the indication first.</div>}
                   {preview && <img className="iso-preview" src={preview} alt="Report image preview" />}
                   <div className="row gap wrap" style={{ marginTop: 10 }}>
+                    {project && <button className="btn primary" disabled={saving} onClick={saveInterp}>{saving ? 'Saving…' : entryOf(rec)?.interp ? 'Update results table' : 'Save to results table'}</button>}
                     <button className="btn" onClick={downloadPng}>⬇ Download PNG</button>
-                    {project
-                      ? <button className="btn primary" onClick={addToReport}>Add to report as CUPS scan</button>
-                      : <span className="muted small">Open a project to add this to its report.</span>}
+                    {project && <button className="btn ghost danger" onClick={removeFile}>Remove file</button>}
+                    {!project && <span className="muted small">Open a project to save results into its report.</span>}
                   </div>
                 </Card>
               </div>
             </div>
-            <p className="muted tiny-t">H in %FSH = recorded value × 100 / 511 (ISONIC scaling; 1023 shows as "&gt; 200%"). ΔVC = dB relative to the reference curve stored in the file. Display gain and colour scale change the picture only; H and ΔVC are always the recorded values. Scan length is read from the file header. Wall loss is not calculated here - the label is what the operator types.</p>
+            <p className="muted tiny-t">H in %FSH = recorded value × 100 / 511 (ISONIC scaling; 1023 shows as "&gt; 200%"). ΔVC = dB relative to the reference curve stored in the file. Display gain and colour scale change the picture only; H and ΔVC are always the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
           </div>
         </div>
       )}

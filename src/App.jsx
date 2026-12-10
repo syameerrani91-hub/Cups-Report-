@@ -16,12 +16,13 @@ import { stats } from './lib/model.js';
 
 const NAV = [
   { key: 'project', label: 'Project Information', n: '1' },
-  { key: 'upload', label: 'Data Upload Centre', n: '2' },
-  { key: 'data', label: 'Inspection Data', n: '3' },
+  { key: 'isonic', label: 'ISONIC Interpretation', n: '2' },
+  { key: 'data', label: 'Results Table', n: '3' },
   { key: 'photos', label: 'Photos & CUPS Scans', n: '4' },
   { key: 'compare', label: 'PR → FR Comparison', n: '5' },
   { key: 'qc', label: 'QC Validation', n: '6' },
   { key: 'report', label: 'Report Preview & Export', n: '7' },
+  { key: 'upload', label: 'Import Excel / PDF', n: '⇪' },
 ];
 
 export default function App() {
@@ -92,7 +93,7 @@ export default function App() {
         </div>
         <nav>
           <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
-          <button className={`nav-item ${view === 'isonic' ? 'active' : ''}`} onClick={() => setView('isonic')}><span className="nav-n">〰</span>ISONIC Viewer</button>
+          <button className={`nav-item ${view === 'isonic' && !project ? 'active' : ''}`} onClick={async () => { if (project) await close(); setView('isonic'); }}><span className="nav-n">〰</span>ISONIC Viewer</button>
           <div className="side-sec">
             <span>Projects <span className="side-count">{projects.length}</span></span>
             <button className="side-add" title="New project" onClick={acts.create}>+</button>
@@ -102,10 +103,11 @@ export default function App() {
             {!projects.length && <button className="side-empty" onClick={acts.create}>+ Create your first project</button>}
             {plist.map((x) => {
               const on = project && project.id === x.id;
-              const st = stats(x, x.finalCreated && Object.keys(x.final || {}).length ? 'final' : 'prelim');
+              const px = on ? project : x; // the open project is newer than the saved list
+              const st = stats(px, px.finalCreated && Object.keys(px.final || {}).length ? 'final' : 'prelim');
               return (
                 <div key={x.id} className={`side-proj ${on ? 'on' : ''}`}>
-                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' || view === 'isonic' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
+                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
                     <span className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} />
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div className="side-proj-no">{x.info.projectNo || 'Untitled project'}</div>
@@ -143,7 +145,7 @@ export default function App() {
       </aside>
       <main className="main">
         {view === 'isonic' ? (
-          <IsonicViewer project={project} update={update} toast={toast} />
+          <IsonicViewer project={project} update={update} toast={toast} setView={setView} />
         ) : view === 'dashboard' || !project ? (
           <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} openViewer={() => setView('isonic')} />
         ) : (

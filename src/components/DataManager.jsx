@@ -44,9 +44,10 @@ export default function DataManager({ project: p, update, toast, setView }) {
   return (
     <div className="page wide">
       <div className="page-head">
-        <div><h1>Inspection Data</h1><p className="muted">Preliminary and final results are kept as separate datasets. Pipe identification (Line No., size, deck, point) is shared.</p></div>
+        <div><h1>Results Table</h1><p className="muted">Filled from ISONIC Interpretation (or an Excel / PDF import). Check each row and tick Verified. Preliminary and final results are kept as separate datasets.</p></div>
         <div className="row gap">
-          <button className="btn" onClick={() => setView('upload')}>Bulk import from Excel / CSV</button>
+          <button className="btn" onClick={() => setView('isonic')}>← ISONIC Interpretation</button>
+          <button className="btn" onClick={() => setView('upload')}>Import Excel / PDF</button>
           <button className="btn" onClick={() => download(exportWorkbook(p), `${p.info.projectNo || 'CUPS'}_inspection_data.xlsx`)}>Export Excel</button>
         </div>
       </div>
@@ -147,7 +148,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
               })}
             </tbody>
           </table>
-          {!vis.length && <div className="empty">No records. Add inspection points manually or import a spreadsheet in the Data Upload Centre.</div>}
+          {!vis.length && <div className="empty">No results yet. Interpret the ISONIC files in step 2, add inspection points manually, or import a spreadsheet.</div>}
         </div>
       )}
       <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Line No. stays fixed on the left while you scroll sideways. Values you type are marked as manual and are never overwritten by later imports. {isFinal && 'Calculated wall loss is shown for checking only - it is copied into the report value only when you press "Use".'}</p>
