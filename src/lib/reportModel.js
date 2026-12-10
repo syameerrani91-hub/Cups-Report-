@@ -74,12 +74,14 @@ export async function buildReport(p, type) {
       blocks.push({ t: 'heading', text: 'Inspection at a Glance' });
       if (!hidden.has('summary')) blocks.push({ t: 'para', text: R(tx.summary), size: 9.5 });
       blocks.push(...dashboard(p, 'prelim', false, true));
+      blocks.push(deckTable(p, 'prelim'));
       // Results table follows on the same page, with a compact one-row legend.
       if (!hidden.has('table') || !hidden.has('legend')) blocks.push({ t: 'subheading', text: 'Preliminary inspection results' });
       if (!hidden.has('legend')) blocks.push(legendGroup(p, true), { t: 'spacer', h: 2 });
     } else if (!hidden.has('summary')) blocks.push({ t: 'para', text: R(tx.summary), size: 9 });
     if (!hidden.has('table')) blocks.push(prTable(p));
     model.sections.push({ orientation: 'landscape', header: 'pr', blocks });
+    if (modern) model.sections.push({ orientation: 'landscape', header: 'pr', blocks: prStatus(p, ri) });
     return model;
   }
 
@@ -215,6 +217,62 @@ function equipmentTable(p, tx) {
     return [{ text: c[0] || PENDING, bold: true, color: c[0] ? NAVY : RED }, ...c.slice(1).map((v) => (v ? { text: v } : pend()))];
   });
   return { t: 'table', style: 'ledger', widths: [1.1, 1.2, 1.4, 1.4], header: [EQUIPMENT_HEAD.map((x) => ({ text: x }))], body: rows, align: 'left', size: 9, fullWidth: true };
+}
+
+// Distribution of results by deck area (reference sample layout).
+function deckTable(p, ds) {
+  const store = ds === 'final' ? p.final : p.prelim;
+  const bands = p.criteria.bands;
+  const rows = new Map();
+  for (const pt of p.points) {
+    const deck = String(pt.deck || '').trim() || PENDING;
+    if (!rows.has(deck)) rows.set(deck, { n: 0, none: 0, res: 0, other: 0, ...Object.fromEntries(bands.map((b) => [b.label, 0])) });
+    const r = rows.get(deck); r.n++;
+    const c = classify2(p, store[pt.id]);
+    if (c.key === 'band') r[c.label]++; else if (c.key === 'none') r.none++; else if (c.key === 'restricted' || c.key === 'notinsp') r.res++; else r.other++;
+  }
+  const tot = { n: 0, none: 0, res: 0, ...Object.fromEntries(bands.map((b) => [b.label, 0])) };
+  const cell = (v, fg) => (v ? { text: String(v), bold: true, color: fg, align: 'center' } : { text: '-', color: '#98A2B3', align: 'center' });
+  const body = [...rows.entries()].map(([deck, r]) => {
+    Object.keys(tot).forEach((k) => { tot[k] += r[k] || 0; });
+    return [{ text: deck, bold: true, color: deck === PENDING ? RED : NAVY }, { text: String(r.n), align: 'center' }, cell(r.none, '#2E7D32'), ...bands.map((b) => cell(r[b.label], tone(p, { key: 'band', label: b.label }).fg)), cell(r.res, '#475467')];
+  });
+  body.push([{ text: 'Total', bold: true }, { text: String(tot.n), bold: true, align: 'center' }, cell(tot.none, '#2E7D32'), ...bands.map((b) => cell(tot[b.label], tone(p, { key: 'band', label: b.label }).fg)), cell(tot.res, '#475467')].map((c) => ({ ...c, fill: '#F5F7FA' })));
+  const head = ['Deck area', 'Supports', 'No significant', ...bands.map((b) => b.label), 'Restricted'].map((t, i) => ({ text: t, align: i ? 'center' : 'left' }));
+  return { t: 'group', blocks: [{ t: 'subheading', text: 'Distribution by deck area' }, { t: 'table', style: 'ledger', widths: [2, 0.8, 1, ...bands.map(() => 0.8), 0.9], header: [head], body, align: 'left', size: 8.5, fullWidth: true }, { t: 'spacer', h: 8 }] };
+}
+
+// PR closing page: inspection status, auto remarks from the data, report status note.
+function prStatus(p, ri) {
+  const bands = p.criteria.bands;
+  const list = (pred) => p.points.filter((pt) => pred(classify2(p, p.prelim[pt.id]), pt));
+  const done = list((c) => c.key === 'band' || c.key === 'none' || c.key === 'unclassified');
+  const out = list((c) => c.key === 'restricted' || c.key === 'notinsp' || c.key === 'pending');
+  const name = (pt) => `${pt.lineNo || PENDING} ${compactPS(pt.point)}`;
+  const wl = (pt) => { const v = parsePercent(p.prelim[pt.id]?.wallLoss); return v === null ? '' : ` (${v}%)`; };
+  const remarks = [];
+  for (const b of [...bands].reverse().slice(0, bands.length - 1)) {
+    const hits = list((c) => c.key === 'band' && c.label === b.label);
+    if (hits.length) remarks.push(`${b.label} indication${hits.length > 1 ? 's' : ''} (${hits.length}): ${hits.map((pt) => name(pt) + wl(pt)).join(', ')}.`);
+  }
+  const unc = list((c) => c.key === 'unclassified');
+  if (unc.length) remarks.push(`Classification pending verification (${unc.length}): ${unc.map((pt) => name(pt) + wl(pt)).join(', ')}.`);
+  if (out.length) remarks.push(`Not fully scanned (${out.length}): ${out.map(name).join(', ')}.`);
+  if (!remarks.length) remarks.push('No significant indications were recorded.');
+  const kv = (k, v) => [{ text: k, bold: true, color: NAVY }, typeof v === 'string' ? { text: v } : v];
+  return [
+    { t: 'heading', text: 'Remarks and Report Status' },
+    { t: 'subheading', text: 'Inspection status' },
+    { t: 'table', style: 'ledger', widths: [1.4, 3], header: [[{ text: 'Item' }, { text: 'Status' }]], body: [
+      kv('Pipe supports planned / inspected', `${p.points.length} / ${done.length}`),
+      kv('CUPS scan completed', `${done.length} of ${p.points.length}`),
+      kv('Outstanding inspection items', out.length ? out.map(name).join(', ') : 'None'),
+      kv('Final report', p.info.fr?.reportNo ? `${p.info.fr.reportNo} (to follow)` : 'To follow'),
+    ], align: 'left', size: 9, fullWidth: true },
+    { t: 'subheading', text: 'Remarks' },
+    { t: 'bullets', items: remarks },
+    { t: 'callout', text: 'The results in this preliminary report are subject to final review and reporting. CUPS results are screening estimates of wall loss; further examination may be needed to establish the actual remaining wall thickness. The indication bands are project-specific classifications agreed with the client, not acceptance or rejection criteria.', fill: '#FFF8E6', color: '#5B4300' },
+  ];
 }
 
 // Modern: tone (text colour + soft pill fill) per result category.
