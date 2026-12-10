@@ -138,6 +138,18 @@ export function newProject() {
   };
 }
 
+// Standard remarks offered in the Results Table (free text still allowed).
+export const REMARK_OPTIONS = [
+  'Slightly / Noise Indication',
+  'Minor Indication',
+  'Major Indication',
+  'Severe Indication',
+  'No wall degradation was detected.',
+  'CUPS cannot be done due to scanning probe access limited',
+  'Restricted scan area',
+  'Not inspected - no access',
+];
+
 export const emptyPrelim = () => ({ status: 'Completed', measuredThk: '', probe: '', surface: '', wallLoss: '', resultText: '', classReported: '', classOverride: '', remarks: '', verified: false, source: 'manual', manual: [] });
 export const emptyFinal = () => ({ status: 'Completed', nominalWT: '', remainingWT: '', refBasis: 'nominal', refWT: '', wallLoss: '', wallLossSource: '', resultText: '', classReported: '', classOverride: '', remarks: '', surface: '', verified: false, verifiedNote: '', source: 'manual', manual: [] });
 

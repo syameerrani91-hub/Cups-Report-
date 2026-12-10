@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Card, Badge, Text } from './ui.jsx';
-import { addPoint, recordClass, STATUSES, SURFACES, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
+import { addPoint, recordClass, STATUSES, SURFACES, REMARK_OPTIONS, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
 import { calcWallLoss, classify, parsePercent, PENDING } from '../lib/calc.js';
 import { exportWorkbook, download } from '../lib/xlsxExport.js';
 
@@ -79,6 +79,10 @@ export default function DataManager({ project: p, update, toast, setView }) {
               <button className="btn small ghost" onClick={() => setPicked(new Set())}>Clear selection</button>
             </div>
           )}
+          {/* Remarks: pick a standard remark or type a new one; remarks already used in this project are offered too */}
+          <datalist id="remark-options">
+            {[...new Set([...REMARK_OPTIONS, ...Object.values(p.prelim || {}), ...Object.values(p.final || {})].map((x) => (typeof x === 'string' ? x : x && x.remarks) || '').map((x) => x.trim()).filter(Boolean))].map((x) => <option key={x} value={x} />)}
+          </datalist>
           <table className="tbl data">
             <thead>
               <tr>
@@ -140,7 +144,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
                     </td>
                     <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="w-m" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} /></td>
                     <td><select value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="" />{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
-                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="w-m" /></td>
+                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="w-m" list="remark-options" placeholder="Choose or type" /></td>
                     <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => update((d) => { (isFinal ? d.final : d.prelim)[pt.id].verified = e.target.checked; })} title={r.source} /></td>
                     <td><button className="btn tiny danger" onClick={() => del(pt)}>Delete</button></td>
                   </tr>
