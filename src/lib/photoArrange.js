@@ -1,12 +1,12 @@
 // Places uploaded site photographs into the photo slots of their pipe support.
 // Which support: from the folder or file name (inferPoint). Which slot: a
-// keyword in the name (general / bottom / access ...), otherwise the order the
-// photos were taken (file-name order), filling General -> Bottom -> Access ->
+// keyword in the name (general / close / bottom ...), otherwise the order the
+// photos were taken (file-name order), filling General -> Close -> Bottom ->
 // Additional. Nothing is guessed when the support is unknown; every placement
 // is left unconfirmed for the user to check.
 import { inferPoint, inferCategory } from './images.js';
 
-const SLOT_ORDER = ['general', 'bottom', 'access'];
+const SLOT_ORDER = ['general', 'access', 'bottom'];
 
 export const pathOf = (f) => f.webkitRelativePath || f.relativePath || f.name;
 export const byName = (a, b) => pathOf(a).localeCompare(pathOf(b), undefined, { numeric: true });

@@ -66,6 +66,8 @@ export default function App() {
     await persist();
     const p = await getProject(id);
     if (!p) return toast('Project not found', 'error');
+    // one-time: the Revision Status page is now off by default (it can be ticked back on in Report Preview > Sections)
+    if (!p.revisionPageOff) { p.sections = p.sections || {}; p.sections.fr = p.sections.fr || { hidden: [] }; if (!p.sections.fr.hidden.includes('revision')) p.sections.fr.hidden.push('revision'); p.revisionPageOff = true; await saveProject(p); }
     latest.current = p;
     setProject(p);
     setView(to);
@@ -93,7 +95,6 @@ export default function App() {
         </div>
         <nav>
           <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
-          <button className={`nav-item ${view === 'isonic' && !project ? 'active' : ''}`} onClick={async () => { if (project) await close(); setView('isonic'); }}><span className="nav-n">〰</span>ISONIC Viewer</button>
           <div className="side-sec">
             <span>Projects <span className="side-count">{projects.length}</span></span>
             <button className="side-add" title="New project" onClick={acts.create}>+</button>
@@ -144,10 +145,10 @@ export default function App() {
         </div>
       </aside>
       <main className="main">
-        {view === 'isonic' ? (
+        {view === 'isonic' && project ? (
           <IsonicViewer project={project} update={update} toast={toast} setView={setView} />
         ) : view === 'dashboard' || !project ? (
-          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} openViewer={() => setView('isonic')} />
+          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} />
         ) : (
           <>
             {view === 'project' && <ProjectForm {...ctx} />}

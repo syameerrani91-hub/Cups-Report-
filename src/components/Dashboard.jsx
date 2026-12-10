@@ -6,7 +6,7 @@ import { accent } from '../lib/color.js';
 import { download, templateWorkbook } from '../lib/xlsxExport.js';
 import { Card, FileButton } from './ui.jsx';
 
-export default function Dashboard({ projects, refresh, open, toast, openViewer }) {
+export default function Dashboard({ projects, refresh, open, toast }) {
   const prGen = projects.filter((p) => (p.generated || []).some((g) => g.type === 'PR')).length;
   const frGen = projects.filter((p) => (p.generated || []).some((g) => g.type === 'FR')).length;
   const drafts = projects.filter((p) => p.status === 'Draft').length;
@@ -48,7 +48,6 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
           <p>Prepare Preliminary and Final CUPS inspection reports - from ISONIC scans to client-ready PDF and Word.</p>
           <div className="row gap wrap dash-hero-actions">
             <button className="btn hero-primary" onClick={create}>+ New project</button>
-            <button className="btn hero-ghost" onClick={openViewer}>〰 ISONIC Viewer</button>
             <button className="btn hero-ghost" onClick={demo}>Load reference example</button>
             <FileButton className="btn hero-ghost" accept=".json" onFiles={restore}>Restore backup</FileButton>
           </div>

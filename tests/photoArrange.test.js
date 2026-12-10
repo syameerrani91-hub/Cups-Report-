@@ -9,7 +9,7 @@ test('folder name picks the pipe support, shot order fills the slots', () => {
     { path: '50-PL-04522 PS-1/IMG_0001.jpg' }, { path: '50-PL-04522 PS-1/IMG_0002.jpg' }, { path: '50-PL-04522 PS-1/IMG_0003.jpg' }, { path: '50-PL-04522 PS-1/IMG_0004.jpg' },
     { path: '50-DC-64107 PS-3/IMG_0005.jpg' },
   ], points);
-  assert.deepEqual(r.map((x) => [x.pointId, x.category, x.source]), [['a', 'general', 'folder'], ['a', 'bottom', 'folder'], ['a', 'access', 'folder'], ['a', 'additional', 'folder'], ['c', 'general', 'folder']]);
+  assert.deepEqual(r.map((x) => [x.pointId, x.category, x.source]), [['a', 'general', 'folder'], ['a', 'access', 'folder'], ['a', 'bottom', 'folder'], ['a', 'additional', 'folder'], ['c', 'general', 'folder']]);
 });
 
 test('keyword in the name wins; filled slots are skipped; unknown support is left alone', () => {

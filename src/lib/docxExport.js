@@ -99,15 +99,15 @@ function gridTable(items, avail, n, h) {
 function modernHeader(model, pageW) {
   const w = pageW - 90;
   const cell = (children, width, align) => new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(width * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children })] });
-  const logo = (l) => (l ? [img(l, 95, 36)] : []);
+  const logo = (l, name) => (l ? [img(l, 110, 38)] : model.draft ? [run(name, { size: 6.5, bold: true, color: '#A7AFBD' })] : []);
   const kids = [
     new Table({ alignment: AlignmentType.CENTER, columnWidths: [110, w - 220, 110].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [
-      cell(logo(model.logos.client), 110, AlignmentType.LEFT),
+      cell(logo(model.logos.client, 'CLIENT LOGO'), 110, AlignmentType.LEFT),
       new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round((w - 220) * TW), type: WidthType.DXA }, children: [
         para([run(model.headerTitle, { bold: true, size: model.type === 'FR' ? 14 : 12, color: NAVY })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
-        para([run(model.reportNo || '', { size: 8, color: '#667085' })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
+        para([run(`${model.reportNo || ''}${model.revision ? `   ·   Rev ${model.revision}` : ''}`, { size: 7.5, color: '#667085' })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
       ] }),
-      cell(logo(model.logos.contractor), 110, AlignmentType.RIGHT),
+      cell(logo(model.logos.contractor, 'VELOSI LOGO'), 110, AlignmentType.RIGHT),
     ] })] }),
     new Paragraph({ spacing: { before: 80, after: 0 }, border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: hex(NAVY), space: 1 } }, children: [] }),
   ];
@@ -212,8 +212,8 @@ function blocks(b, avail) {
     case 'bullets': return b.items.map((t) => para([run(t)], { bullet: true, align: AlignmentType.JUSTIFIED, line: 360, after: 60 }));
     case 'spacer': return [para([], { after: Math.round((b.h || 0) * TW) })];
     case 'table': return [table(b, avail), para([], { after: 60 })];
-    case 'photos': return b.small ? b.rows.flatMap((row) => [gridTable(row.map((it) => ({ head: null, missing: it.missing, img: it.img, caption: it.caption, missText: 'PHOTO MISSING' })), avail, Math.max(3, row.length), row.length > 3 ? 92 : 120), para([], { after: 120 })]) : b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
-    case 'scanRow': return [gridTable(b.items.map((it) => ({ head: it.title, direction: it.direction, missing: it.missing, img: it.img, missText: 'CUPS SCAN IMAGE MISSING' })), avail, 2, 250), para([], { after: 120 })];
+    case 'photos': return b.small ? b.rows.flatMap((row) => [gridTable(row.map((it) => ({ head: null, missing: it.missing, img: it.img, caption: it.caption, missText: 'PHOTO MISSING' })), avail, b.cols || Math.max(3, row.length), b.cols === 2 ? 115 : row.length > 3 ? 92 : 120), para([], { after: 120 })]) : b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
+    case 'scanRow': return [gridTable(b.items.map((it) => ({ head: it.title, direction: it.direction, missing: it.missing, img: it.img, missText: 'CUPS SCAN IMAGE MISSING' })), avail, 2, 185), para([], { after: 120 })];
     case 'psTitle': return [new Table({ width: { size: Math.round(avail * TW), type: WidthType.DXA }, columnWidths: [Math.round(40 * TW), Math.round((avail - 40) * TW)], rows: [new TableRow({ children: [
       new TableCell({ borders: noBorders, shading: shade(NAVY), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(40 * TW), type: WidthType.DXA }, children: [para([run(String(b.no).padStart(2, '0'), { bold: true, size: 15, color: '#FFFFFF' })], { align: AlignmentType.CENTER, after: 0 })] }),
       new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, margins: { left: 200 }, width: { size: Math.round((avail - 40) * TW), type: WidthType.DXA }, children: [para([run(b.title, { bold: true, size: 14, color: NAVY })], { after: 0 }), para([run(`${b.sub ? b.sub + '   ·   ' : ''}Pipe support ${b.no} of ${b.of}`, { size: 8.5, color: '#667085' })], { after: 0 })] }),
@@ -236,11 +236,12 @@ function blocks(b, avail) {
       const cells = [];
       b.items.forEach((k, i) => {
         if (i) cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }));
-        cells.push(new TableCell({ borders: noBorders, shading: shade(k.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 90, bottom: 90, left: 40, right: 40 }, children: b.compact ? [
+        cells.push(new TableCell({ borders: b.compact ? noBorders : { ...noBorders, top: { style: BorderStyle.SINGLE, size: 24, color: hex(k.hero ? ACCENT : k.accent || k.color) } }, shading: shade(b.compact ? k.fill : k.hero ? NAVY : tint(k.accent || k.color, 0.92)), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 120, bottom: 120, left: 160, right: 80 }, children: b.compact ? [
           para([run(String(k.value), { size: 13, bold: true, color: k.color }), run(`  ${k.label}`, { size: 7, color: k.color })], { after: 0, line: 240 }),
         ] : [
-          para([run(String(k.value), { size: 20, bold: true, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
-          para([run(k.label, { size: 7.5, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
+          para([run(String(k.value), { size: 24, bold: true, color: k.hero ? '#FFFFFF' : tint(k.accent || k.color, -0.15) })], { after: 0, line: 280 }),
+          para([run(k.label.toUpperCase(), { size: 6.5, bold: true, color: k.hero ? '#C9D6EA' : '#475467' })], { after: 0, line: 240 }),
+          ...(k.hero ? [] : [para([run(`${k.pct ?? 0}% of scope`, { size: 6.5, color: '#667085' })], { after: 0, line: 240 })]),
         ] }));
       });
       const widths = b.items.flatMap((_, i) => (i ? [gap, cw] : [cw])).map((x) => Math.round(x * TW));

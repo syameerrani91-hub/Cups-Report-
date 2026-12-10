@@ -1,5 +1,9 @@
 // Renders the report model to PDF with pdfmake (fully client-side).
-import { tint as shade } from './color.js';
+import { tint as shade, accent as accentOf } from './color.js';
+const sgAccent = (fill) => {
+  const n = parseInt(String(fill || '').replace('#', ''), 16); const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return Math.max(...c) - Math.min(...c) < 12 ? '#8C94A3' : accentOf(fill); // near-grey fills (restricted, pending) stay grey
+};
 let pdfMakePromise = null;
 async function getPdfMake() {
   if (!pdfMakePromise) {
@@ -70,14 +74,24 @@ export function buildDocDefinition(model) {
 }
 
 function modernHeader(model, pageW) {
-  const logo = (l, align) => (l ? { image: l.dataUrl, fit: [95, 36], alignment: align } : { text: '' });
-  return { margin: [45, 24, 45, 0], stack: [
+  // Client logo left, contractor (Velosi) logo right, title centred. Empty logo
+  // zones show a faint placeholder on drafts only, so issued reports stay clean.
+  const W = pageW - 90, LW = 120, LH = 40;
+  const zone = (l, align, name) => (l
+    ? { image: l.dataUrl, fit: [LW, LH], alignment: align }
+    : model.draft
+      ? { table: { widths: [LW - 8], body: [[{ text: name, fontSize: 6.5, bold: true, color: '#A7AFBD', characterSpacing: 0.6, alignment: 'center', margin: [0, 13, 0, 13] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#D0D5DD', vLineColor: () => '#D0D5DD', hLineStyle: () => ({ dash: { length: 3 } }), vLineStyle: () => ({ dash: { length: 3 } }) } }
+      : { text: '' });
+  return { margin: [45, 20, 45, 0], stack: [
     { columns: [
-      { width: 110, stack: [logo(model.logos.client, 'left')] },
-      { width: '*', stack: [{ text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 6, 0, 0] }, { text: model.reportNo || '', fontSize: 8, color: '#667085', alignment: 'center', margin: [0, 2, 0, 0] }] },
-      { width: 110, stack: [logo(model.logos.contractor, 'right')] },
-    ] },
-    { canvas: [{ type: 'rect', x: 0, y: 8, w: pageW - 90, h: 2.5, color: NAVY }, { type: 'rect', x: 0, y: 10.5, w: 90, h: 2.5, color: ACCENT }] },
+      { width: LW, stack: [zone(model.logos.client, 'left', 'CLIENT LOGO')] },
+      { width: '*', stack: [
+        { text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 4, 0, 0] },
+        { text: [model.reportNo || '', model.revision ? `   ·   Rev ${model.revision}` : ''].join(''), fontSize: 7.5, color: '#667085', alignment: 'center', characterSpacing: 0.3, margin: [0, 3, 0, 0] },
+      ] },
+      { width: LW, stack: [zone(model.logos.contractor, 'right', 'VELOSI LOGO')] },
+    ], columnGap: 10 },
+    { canvas: [{ type: 'rect', x: 0, y: 9, w: W, h: 1.6, color: NAVY }, { type: 'rect', x: 0, y: 10.6, w: 70, h: 2.2, color: ACCENT }, { type: 'rect', x: W - 70, y: 10.6, w: 70, h: 2.2, color: ACCENT }] },
   ] };
 }
 
@@ -143,7 +157,30 @@ function block(b, avail, model, topMargin) {
     case 'kpis': {
       const n = b.items.length;
       if (b.compact) return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ columns: [{ width: 'auto', text: String(k.value), fontSize: 13, bold: true, color: k.color }, { width: '*', text: k.label, fontSize: 7, color: k.color, margin: [5, 3, 0, 0] }], fillColor: k.fill, margin: [6, 3, 4, 3] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
-      return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ stack: [{ text: String(k.value), fontSize: 20, bold: true, color: k.color }, { text: k.label, fontSize: 7.5, color: k.color, margin: [0, 2, 0, 0] }], fillColor: k.fill, alignment: 'center', margin: [2, 6, 2, 6] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
+      // Card tiles: coloured top strip, big number, small caps label, share of scope with a mini bar.
+      const gap = 8, cw = (avail - gap * (n - 1)) / n, iw = cw - 20;
+      const tile = (k) => {
+        const ac = k.accent || k.color;
+        if (k.hero) return { fillColor: NAVY, stack: [
+          { canvas: [{ type: 'rect', x: 0, y: 0, w: cw, h: 4, color: ACCENT }] },
+          { margin: [10, 9, 10, 10], stack: [
+            { text: String(k.value), fontSize: 26, bold: true, color: '#FFFFFF' },
+            { text: k.label.toUpperCase(), fontSize: 6.5, bold: true, color: '#C9D6EA', characterSpacing: 0.4, margin: [0, 2, 0, 0] },
+          ] },
+        ] };
+        return { fillColor: shade(ac, 0.92), stack: [
+          { canvas: [{ type: 'rect', x: 0, y: 0, w: cw, h: 4, color: ac }] },
+          { margin: [10, 9, 10, 10], stack: [
+            { text: String(k.value), fontSize: 26, bold: true, color: shade(ac, -0.15) },
+            { text: k.label.toUpperCase(), fontSize: 6.5, bold: true, color: '#475467', characterSpacing: 0.4, margin: [0, 2, 0, 6] },
+            { canvas: [{ type: 'rect', x: 0, y: 0, w: iw, h: 4, r: 2, color: '#FFFFFF' }, { type: 'rect', x: 0, y: 0, w: Math.max(k.value ? 4 : 0, (iw * (k.pct || 0)) / 100), h: 4, r: 2, color: ac }] },
+            { text: `${k.pct ?? 0}% of scope`, fontSize: 6.5, color: '#667085', margin: [0, 3, 0, 0] },
+          ] },
+        ] };
+      };
+      const cells = [], widths = [];
+      b.items.forEach((k, i) => { if (i) { cells.push({ text: '' }); widths.push(gap - 0.01); } cells.push(tile(k)); widths.push(cw); });
+      return { table: { widths, body: [cells] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, 4], unbreakable: true };
     }
     case 'bar': {
       const total = Math.max(1, b.segments.reduce((a, x) => a + x.value, 0));
@@ -151,8 +188,8 @@ function block(b, avail, model, topMargin) {
       const rects = b.segments.map((sg) => { const w = (sg.value / total) * avail; const r = { type: 'rect', x, y: 0, w, h: 16, color: sg.fill }; x += w; return r; });
       return { stack: [
         { text: 'DISTRIBUTION OF RESULTS', bold: true, fontSize: b.compact ? 7 : 8, color: '#667085', margin: [0, 0, 0, b.compact ? 2 : 4] },
-        { canvas: rects.map((r) => ({ ...r, h: b.compact ? 7 : 12 })) },
-        { margin: [0, b.compact ? 3 : 6, 0, 0], fontSize: b.compact ? 7 : 8, columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 9, canvas: [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] }, { width: 'auto', text: `${sg.label} (${sg.value})`, fontSize: 8, margin: [2, 0, 12, 0] }] })) },
+        { canvas: b.compact ? rects.map((r) => ({ ...r, h: 7 })) : rects.map((r, i) => ({ ...r, h: 14, color: sgAccent(b.segments[i].fill), r: 0 })).concat([{ type: 'rect', x: 0, y: 0, w: avail, h: 14, r: 7, lineColor: '#FFFFFF', lineWidth: 0 }]) },
+        { margin: [0, b.compact ? 3 : 7, 0, 0], fontSize: b.compact ? 7 : 8, columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 10, canvas: b.compact ? [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] : [{ type: 'ellipse', x: 4, y: 5.5, r1: 4, r2: 4, color: sgAccent(sg.fill) }] }, { width: 'auto', text: [{ text: sg.label }, { text: `  ${sg.value}`, bold: true }], fontSize: 8, color: '#344054', margin: [2, 0, 14, 0] }] })) },
       ] };
     }
     case 'legendCards': return legendCards(b, avail);
@@ -187,7 +224,7 @@ function block(b, avail, model, topMargin) {
         const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
         const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };
         if (it.missing) return { stack: [head, { table: { widths: [cw - 8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 10 }, { text: 'Pending Verification', fontSize: 8, color: '#C00000', margin: [0, 4, 0, 0] }], alignment: 'center', margin: [0, 90, 0, 90], fillColor: '#FFF4F4' }]] }, layout: MLINE }] };
-        return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, fit: [cw - 16, 250], alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
+        return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, fit: [cw - 16, 185], alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
       };
       const cols = b.items.map((it) => ({ width: cw, ...cell(it) }));
       return { columns: cols, columnGap: gap, unbreakable: true, margin: [0, 0, 0, 8] };
@@ -197,7 +234,7 @@ function block(b, avail, model, topMargin) {
       if (b.small) {
         const gap = 8;
         for (const row of b.rows) {
-          const n = Math.max(3, row.length), cw = (avail - gap * (n - 1)) / n, h = n > 3 ? 92 : 120;
+          const n = b.cols || Math.max(3, row.length), cw = (avail - gap * (n - 1)) / n, h = n === 2 ? 115 : n > 3 ? 92 : 120;
           const cols = row.map((it) => ({ width: cw, stack: [
             { table: { widths: [cw - 8], body: [[it.missing
               ? { stack: [{ text: 'PHOTO MISSING', bold: true, color: '#C00000', fontSize: 9 }, { text: 'Pending Verification', color: '#C00000', fontSize: 7.5, margin: [0, 3, 0, 0] }], alignment: 'center', margin: [0, h / 2 - 12, 0, h / 2 - 12], fillColor: '#FFF4F4' }

@@ -9,8 +9,12 @@ import { accent as accentOf, tint } from './color.js';
 const RED = '#FF0000';
 const HEAD_FILL = '#D9D9D9';
 const pend = () => ({ text: PENDING, color: RED });
+// Restricted / not inspected rows: red in the Classic (Velosi) layout, neutral slate in Modern (user request).
+const resCol = (p) => ((p.options?.template || 'modern') === 'modern' ? '#475467' : RED);
 
 export async function buildReport(p, type) {
+  // Modern layout shows restricted supports in neutral grey, not red (user request); Classic keeps the client colours.
+  if ((p.options?.template || 'modern') === 'modern') p = { ...p, criteria: { ...p.criteria, restrictedFill: '#ECEEF3' } };
   const isFR = type === 'FR';
   const ri = isFR ? p.info.fr : p.info.pr;
   const hidden = new Set((isFR ? p.sections.fr.hidden : p.sections.pr.hidden) || []);
@@ -29,6 +33,7 @@ export async function buildReport(p, type) {
     template: modern ? 'modern' : 'classic',
     fileBase: (ri.reportNo || `${p.info.projectNo || 'CUPS'}-${type}`).replace(/[^\w.-]+/g, '_') + (ri.revision ? `_Rev${ri.revision}` : ''),
     reportNo: ri.reportNo,
+    revision: ri.revision || '',
     headerTitle: isFR ? 'Final Inspection Report' : R(tx.headerTitle),
     logos,
     legend: !isFR && !modern && !hidden.has('legend') ? legendTable(p) : null,
@@ -199,9 +204,11 @@ async function modernSheet(p, pt, rec, i, n, heading) {
   const photos = (cat) => p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (a.order || 0) - (b.order || 0));
   const slot = async (cat, ph) => (ph ? { img: await reportImage(ph, 1400), caption: ph.caption || catLabel(cat) } : { missing: true, caption: catLabel(cat) });
   const gen = photos('general'), bot = photos('bottom'), acc = photos('access'), add = photos('additional');
-  const items = [await slot('general', gen[0]), await slot('bottom', bot[0]), await slot('access', acc[0])];
-  for (const ph of [...gen.slice(1), ...bot.slice(1), ...acc.slice(1), ...add]) items.push(await slot(ph.category, ph));
-  blocks.push({ t: 'subheading', text: 'Site photographs' }, { t: 'photos', small: true, rows: chunk(items, items.length === 4 ? 4 : 3) });
+  // Two columns: General View | Close View (bottom-side view used as the close view when no close-up was taken)
+  const close = acc[0] || bot[0];
+  const items = [await slot('general', gen[0]), { ...(await slot('access', close)), caption: close && close.caption && close.caption !== catLabel(close.category) ? close.caption : 'Close View' }];
+  // only these two are printed in the Modern sheet (user request); other photos stay in the project for Classic
+  blocks.push({ t: 'subheading', text: 'Site photographs' }, { t: 'photos', small: true, cols: 2, rows: chunk(items, 2) });
   const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
   if (scans.length || rec.status === 'Completed') {
     const its = [];
@@ -241,8 +248,8 @@ function legendTable(p) {
 
 function resultCell(p, rec, isFR) {
   if (!rec) return pend();
-  if (rec.status === 'Restricted') return { text: rec.resultText || (isFR ? 'CUPS restricted scan area' : 'Restricted scan area'), color: isFR ? RED : '#000', fill: isFR ? null : null };
-  if (rec.status === 'Not Inspected') return { text: rec.resultText || 'Not inspected', color: RED };
+  if (rec.status === 'Restricted') return { text: rec.resultText || (isFR ? 'CUPS restricted scan area' : 'Restricted scan area'), color: isFR ? resCol(p) : '#000' };
+  if (rec.status === 'Not Inspected') return { text: rec.resultText || 'Not inspected', color: resCol(p) };
   const wl = parsePercent(rec.wallLoss);
   const cls = recordClass(rec, p.criteria);
   if (wl === null) return rec.resultText ? { text: rec.resultText } : pend();
@@ -253,7 +260,7 @@ function resultCell(p, rec, isFR) {
 
 function remarksText(p, rec, isFR) {
   if (!rec) return pend();
-  if (rec.status !== 'Completed') return { text: rec.remarks || (rec.status === 'Restricted' ? 'Restricted scan area' : 'Not inspected'), color: RED };
+  if (rec.status !== 'Completed') return { text: rec.remarks || (rec.status === 'Restricted' ? 'Restricted scan area' : 'Not inspected'), color: resCol(p) };
   if (!isFR) return rec.remarks ? { text: rec.remarks } : { text: '' };
   const cls = recordClass(rec, p.criteria).label;
   const base = ['Minor', 'Major', 'Severe'].includes(cls) ? `${cls} Indication` : '';
@@ -274,7 +281,7 @@ function prTable(p) {
       r.probe ? { text: r.probe } : restricted ? { text: 'N/A' } : { text: '' },
       { text: pt.deck || '' }, pt.point ? { text: pt.point } : pend(),
       { text: r.surface || (restricted ? 'N/A' : '') },
-      resultCell(p, r, false), { ...remarksText(p, r, false), color: restricted ? RED : undefined },
+      resultCell(p, r, false), { ...remarksText(p, r, false), color: restricted ? resCol(p) : undefined },
     ];
   });
   return { t: 'table', widths: [0.45, 1.25, 0.8, 0.95, 0.95, 1, 0.9, 0.9, 1.6, 0.85], header, body, align: 'center', size: 8, rowHeight: 34, repeatHeader: true };
@@ -346,12 +353,14 @@ function dashboard(p, ds, withLegend, compact) {
     if (attention) findings.push({ pt, r, c, rank, wl: parsePercent(r?.wallLoss) ?? -1 });
   }
   const restrictedFill = p.criteria.restrictedFill || '#FDE2E1';
+  const scope = Math.max(1, p.points.length);
   const kpis = [
-    { label: 'Pipe supports in scope', value: p.points.length, fill: NAVY, color: '#FFFFFF' },
-    { label: NONE.label, value: cnt.none, fill: NONE.fill, color: NONE.text },
-    ...bands.map((b) => ({ label: `${b.label} indication`, value: cnt[b.label], fill: b.fill, color: b.text || '#000000' })),
-    { label: 'Restricted / not inspected', value: cnt.restricted + cnt.notinsp, fill: restrictedFill, color: '#B71C1C' },
+    { label: 'Pipe supports in scope', value: p.points.length, fill: NAVY, color: '#FFFFFF', hero: true },
+    { label: NONE.label, value: cnt.none, fill: NONE.fill, color: NONE.text, accent: '#2E7D32' },
+    ...bands.map((b) => ({ label: `${b.label} indication`, value: cnt[b.label], fill: b.fill, color: b.text || '#000000', accent: accentOf(b.fill) })),
+    { label: 'Restricted / not inspected', value: cnt.restricted + cnt.notinsp, fill: restrictedFill, color: '#475467', accent: '#475467' },
   ];
+  kpis.forEach((k) => { if (!k.hero) k.pct = Math.round((k.value / scope) * 100); });
   const segments = [
     { label: NONE.label, value: cnt.none, fill: NONE.fill },
     ...bands.map((b) => ({ label: b.label, value: cnt[b.label], fill: b.fill })),
@@ -378,7 +387,7 @@ function dashboard(p, ds, withLegend, compact) {
       const band = f.c.key === 'band' ? bands.find((b) => b.label === f.c.label) : null;
       const chip = band ? { text: `${band.label}`, fill: band.fill, color: band.text, bold: true }
         : f.c.key === 'unclassified' ? { text: 'Pending classification', fill: '#FFE0B2', bold: true }
-        : { text: f.c.key === 'restricted' ? 'Restricted' : 'Not inspected', fill: restrictedFill, color: '#B71C1C', bold: true };
+        : { text: f.c.key === 'restricted' ? 'Restricted' : 'Not inspected', fill: restrictedFill, color: '#475467', bold: true };
       return [
         { text: String(i + 1) }, { text: `${f.pt.lineNo} / ${compactPS(f.pt.point)}`, bold: true, align: 'left' }, { text: f.pt.deck || '' },
         { text: f.wl >= 0 ? `${f.wl}%` : '—' }, chip,
@@ -399,7 +408,6 @@ function legendGroup(p, compact = false) {
   const cards = [
     { title: 'No significant indication', range: 'No measurable loss', meaning: 'Noise or slight indication only', action: 'Routine monitoring', fill: NONE.fill, accent: '#2E7D32', icon: '✓' },
     ...bands.map((b, i) => ({ title: `${b.label} indication`, range: `${describeBand(b)} wall loss`, meaning: bandMeaning(b), action: bandAction(b), fill: b.fill, accent: accentOf(b.fill), scale: [b.min, b.max], level: i + 1, levels: bands.length })),
-    { title: 'Restricted scan area', range: 'No CUPS result', meaning: 'Probe could not access the support', action: p.criteria.restrictedAction || DEFAULT_CRITERIA.restrictedAction, fill: restrictedFill, accent: '#B71C1C', icon: '!' },
   ];
   // Card background: a light tint; strong colours (e.g. Severe orange) get a lighter one.
   cards.forEach((c) => { c.bg = tint(c.fill, accentOf(c.fill) === String(c.fill).toUpperCase() ? 0.8 : 0.55); });
@@ -416,7 +424,7 @@ function banner(p, pt, rec) {
   const wl = parsePercent(rec?.wallLoss);
   const band = c.key === 'band' ? bandFor(c.label, p.criteria) : null;
   let title, fill, color, sub;
-  if (c.key === 'restricted' || c.key === 'notinsp') { title = c.key === 'restricted' ? 'RESTRICTED SCAN AREA' : 'NOT INSPECTED'; fill = p.criteria.restrictedFill || '#FDE2E1'; color = '#B71C1C'; sub = rec?.remarks || rec?.resultText || 'Probe access limited - no CUPS result'; }
+  if (c.key === 'restricted' || c.key === 'notinsp') { title = c.key === 'restricted' ? 'RESTRICTED SCAN AREA' : 'NOT INSPECTED'; fill = p.criteria.restrictedFill || '#FDE2E1'; color = '#475467'; sub = rec?.remarks || rec?.resultText || 'Probe access limited - no CUPS result'; }
   else if (band) { title = `${band.label.toUpperCase()} INDICATION`; fill = band.fill; color = band.text || '#000'; sub = bandAction(band); }
   else if (c.key === 'unclassified') { title = 'CLASSIFICATION PENDING'; fill = '#FFE0B2'; color = '#8A4B00'; sub = 'Wall loss falls outside the agreed criteria bands - confirm with client'; }
   else if (c.key === 'none') { title = 'NO SIGNIFICANT INDICATION'; fill = NONE.fill; color = NONE.text; sub = rec?.resultText || 'No wall degradation detected'; }

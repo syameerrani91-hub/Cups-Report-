@@ -8,8 +8,8 @@ export const SURFACES = ['Satisfactory', 'Rusty Surface', 'Coating Damage', 'Oth
 
 export const PHOTO_CATEGORIES = [
   { key: 'general', label: 'General View', required: true },
-  { key: 'bottom', label: 'View From Bottom Side', required: true },
-  { key: 'access', label: 'Access Point View', required: true },
+  { key: 'access', label: 'Close View', required: true }, // was 'Access Point View'; close-up of the support (user, 2026-12-10)
+  { key: 'bottom', label: 'View From Bottom Side', required: false }, // optional since 2026-12-10
   { key: 'additional', label: 'Additional Inspection View', required: false },
   { key: 'scan', label: 'CUPS Scan Image', required: true },
 ];
@@ -127,7 +127,8 @@ export function newProject() {
     files: [],
     isonic: [], // ISONIC .fmp files with the operator's interpretation
     text: { pr: JSON.parse(JSON.stringify(DEFAULT_PR_TEXT)), fr: JSON.parse(JSON.stringify(DEFAULT_FR_TEXT)) },
-    sections: { pr: { hidden: ['summary'] }, fr: { hidden: [] } },
+    sections: { pr: { hidden: ['summary'] }, fr: { hidden: ['revision'] } }, // revision page off by default (user request)
+    revisionPageOff: true,
     options: { frRestrictedLast: true, frScanOnOwnPage: true, template: 'modern' },
     generated: [],
   };

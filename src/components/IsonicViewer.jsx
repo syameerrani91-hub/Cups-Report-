@@ -48,6 +48,20 @@ function drawMeasure(ctx, rec, meas, x, y, w, h, range, scale = 1) {
   if (!meas || !meas.a) return;
   const [ax, ay] = bxy(rec, meas.a.s, meas.a.k, x, y, w, h);
   ctx.save(); ctx.lineWidth = 2 * scale;
+  if (meas.fromBottom) {
+    // vertical dimension from the bottom (0) up to the point
+    const yb = y + h;
+    ctx.strokeStyle = '#0B5FFF'; ctx.lineWidth = 2.5 * scale;
+    ctx.beginPath(); ctx.moveTo(ax, yb); ctx.lineTo(ax, ay); ctx.stroke();
+    ctx.lineWidth = 2 * scale; ctx.beginPath(); ctx.moveTo(ax - 7 * scale, yb - 1); ctx.lineTo(ax + 7 * scale, yb - 1); ctx.moveTo(ax - 7 * scale, ay); ctx.lineTo(ax + 7 * scale, ay); ctx.stroke();
+    ctx.setLineDash([5 * scale, 4 * scale]); ctx.strokeStyle = '#0B5FFF88'; ctx.beginPath(); ctx.moveTo(x, ay); ctx.lineTo(x + w, ay); ctx.stroke(); ctx.setLineDash([]);
+    const t = `↑ ${fmtA(rec, meas.a.k, range)} from bottom`;
+    ctx.font = `bold ${12 * scale}px Arial`; ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(t).width + 10 * scale, tx = ax + (ax + tw + 12 * scale < x + w ? 10 * scale : -tw - 10 * scale), ty = (ay + yb) / 2;
+    ctx.fillStyle = '#ffffffee'; ctx.fillRect(tx, ty - 9 * scale, tw, 18 * scale); ctx.fillStyle = '#0B2A6B'; ctx.textAlign = 'left'; ctx.fillText(t, tx + 5 * scale, ty);
+    ctx.fillStyle = '#0B5FFF'; ctx.beginPath(); ctx.arc(ax, ay, 4 * scale, 0, Math.PI * 2); ctx.fill();
+    ctx.restore(); return;
+  }
   if (meas.b) {
     const [bx2, by2] = bxy(rec, meas.b.s, meas.b.k, x, y, w, h);
     ctx.setLineDash([6 * scale, 4 * scale]); ctx.strokeStyle = '#000';
@@ -148,10 +162,10 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.textAlign = 'right'; ctx.fillText(rec.header.range > 0 ? 'mm' : 'A-scan', bx + bw, by + bh + 34);
   ctx.save(); ctx.translate(bx - 40, by + bh); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('0', 0, 0); ctx.textAlign = 'right'; ctx.fillText(`${rec.samples} (sample)`, bh, 0); ctx.restore();
-  if (opts.meas && opts.meas.b) {
+  if (opts.meas && (opts.meas.b || opts.meas.fromBottom)) {
     drawMeasure(ctx, rec, opts.meas, bx, by, bw, bh, opts.range, 2);
     ctx.fillStyle = '#0B2A6B'; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-    ctx.fillText(`Measured: ${fmtMeas(measure(rec, opts.meas.a, opts.meas.b, opts.range))}`, bx, by + bh + 70);
+    ctx.fillText(opts.meas.fromBottom ? `Measured: ${fmtA(rec, opts.meas.a.k, opts.range)} from bottom at L = ${fmtL(rec, opts.meas.a.s)}` : `Measured: ${fmtMeas(measure(rec, opts.meas.a, opts.meas.b, opts.range))}`, bx, by + bh + 70);
   }
   if (mark) {
     const [cx] = bxy(rec, mark.s, 0, bx, by, bw, bh);
@@ -327,7 +341,8 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const posA = (e) => { const r = aRef.current.getBoundingClientRect(); return Math.max(0, Math.min(rec.samples - 1, Math.floor(((e.clientX - r.left) / r.width) * rec.samples))); };
   const clickB = (e) => {
     const [s, k] = posB(e);
-    if (tool === 'measure') { setMeas((m) => (!m || m.b ? { a: { s, k }, b: null } : { ...m, b: { s, k } })); return; }
+    if (tool === 'bottom') { setMeas({ a: { s, k }, b: null, fromBottom: true }); return; }
+    if (tool === 'measure') { setMeas((m) => (!m || m.b || m.fromBottom ? { a: { s, k }, b: null } : { ...m, b: { s, k } })); return; }
     setScan(s); setMark({ s, k: snap(rec, s, k) });
   };
   const clickA = (e) => { setMark({ s: scan, k: snap(rec, scan, posA(e), 4) }); };
@@ -379,7 +394,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && meas.b ? meas : null, gainDb, fullScale, pal };
+      const interp = { status: form.status, measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
@@ -454,10 +469,12 @@ export default function IsonicViewer({ project, update, toast, setView }) {
             <div className="iso-toolbar">
               <div className="tabs">
                 <button className={tool === 'mark' ? 'on' : ''} onClick={() => setTool('mark')}>◎ Mark indication</button>
-                <button className={tool === 'measure' ? 'on' : ''} onClick={() => { setTool('measure'); setMeas(null); }}>📏 Measure distance</button>
+                <button className={tool === 'bottom' ? 'on' : ''} onClick={() => { setTool('bottom'); setMeas(null); }}>↕ Height from bottom</button>
+                <button className={tool === 'measure' ? 'on' : ''} onClick={() => { setTool('measure'); setMeas(null); }}>📏 Two points</button>
               </div>
+              {tool === 'bottom' && <span className="small">{meas && meas.fromBottom ? <><b>{fmtA(rec, meas.a.k, range)} from bottom</b> <span className="muted">at L = {fmtL(rec, meas.a.s)} · click again to move</span></> : 'Click the point on the B-scan - measured straight up from the bottom (0)'}</span>}
               {tool === 'measure' && <span className="small">{!meas ? 'Click the first point on the B-scan' : !meas.b ? 'Click the second point' : <><b>{fmtMeas(measure(rec, meas.a, meas.b, range))}</b> <span className="muted">· click again to start a new measurement</span></>}</span>}
-              {tool === 'measure' && !range && <span className="badge badge-amber">Enter the A-scan range to get "ahead" in mm</span>}
+              {tool !== 'mark' && !range && <span className="badge badge-amber">Enter the A-scan range to get "ahead" in mm</span>}
               {meas && <button className="btn small ghost" onClick={() => setMeas(null)}>Clear measurement</button>}
             </div>
 
