@@ -35,8 +35,21 @@ function img(i, maxWpt, maxHpt) {
 function cellParas(c, size, align, keep) {
   const a = ALIGN[c.align || align] || AlignmentType.CENTER;
   if (c.pageRef) return [new Paragraph({ alignment: a, children: [new PageReference(c.pageRef)] })];
+  if (c.pill) {
+    // soft "pill": shaded bold run padded with non-breaking spaces
+    const out = [new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: [new TextRun({ text: `\u00A0\u00A0${c.text}\u00A0\u00A0`, font: FONT, size: Math.round(((c.size || size) - 0.5) * 2), bold: true, color: hex(c.pill.fg), shading: { type: ShadingType.CLEAR, color: 'auto', fill: hex(c.pill.bg) } })] })];
+    return out;
+  }
   const lines = c.runs ? [c.runs] : String(c.text ?? '').split('\n').map((t) => [{ text: t }]);
-  return lines.map((rs) => new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: rs.map((r) => run(r.text, { size: c.size || size, bold: c.bold, color: r.color || c.color })) }));
+  const ps = lines.map((rs) => new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: rs.map((r) => run(r.text, { size: c.size || size, bold: c.bold, color: r.color || c.color })) }));
+  if (c.sub) ps.push(new Paragraph({ alignment: a, spacing: { after: 0, before: 20 }, children: [run(c.sub, { size: (c.size || size) - 1, color: '#667085' })] }));
+  if (c.bar) {
+    // small text gauge: filled / empty blocks on a 0-100% scale (10 steps)
+    const a0 = Math.round(Math.max(0, +c.bar.from || 0) / 10), z0 = Math.max(a0 + 1, Math.round(Math.min(100, +c.bar.to || 0) / 10));
+    const seg = (t, col) => new TextRun({ text: t, font: FONT, size: 10, color: hex(col) });
+    ps.push(new Paragraph({ alignment: a, spacing: { after: 0, before: 30 }, children: [seg('\u25AC'.repeat(a0), '#EAECF0'), seg('\u25AC'.repeat(z0 - a0), c.bar.color), seg('\u25AC'.repeat(Math.max(0, 10 - z0)), '#EAECF0')] }));
+  }
+  return ps;
 }
 
 function table(b, avail) {
@@ -44,10 +57,18 @@ function table(b, avail) {
   const sum = b.widths.reduce((a, x) => a + x, 0);
   const widths = b.widths.map((x) => Math.round((x / sum) * total * TW));
   const size = b.size || 9;
+  const ledger = b.style === 'ledger';
+  const nb = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const lb = (isHeader) => ({ top: nb, left: nb, right: nb, bottom: isHeader ? { style: BorderStyle.SINGLE, size: 12, color: hex(NAVY) } : { style: BorderStyle.SINGLE, size: 4, color: 'EAECF0' } });
   const mk = (row, isHeader, rowIdx = 0) => {
     const cells = [];
     for (let i = 0; i < row.length; i++) {
       let c = row[i];
+      if (ledger) {
+        if (isHeader) c = { ...c, text: String(c.text || '').toUpperCase(), bold: true, color: '#475467', size: 7, fill: '#F5F7FA' };
+        cells.push(new TableCell({ children: cellParas(c, size, b.align || 'left', b.keep), width: { size: widths[i], type: WidthType.DXA }, shading: c.fill ? { fill: hex(c.fill), type: ShadingType.CLEAR, color: 'auto' } : undefined, verticalAlign: VerticalAlign.CENTER, borders: lb(isHeader), margins: { top: 80, bottom: 80, left: 80, right: 80 } }));
+        continue;
+      }
       if (MOD && isHeader && (!c.fill || c.fill === '#D9D9D9')) c = { ...c, fill: NAVY, color: '#FFFFFF', bold: true, runs: c.runs && c.runs.map((r) => ({ ...r, color: '#FFFFFF' })) };
       else if (MOD && !isHeader && !c.fill && rowIdx % 2 === 1) c = { ...c, fill: '#F4F6FA' };
       const span = c.colSpan || 1;
@@ -235,12 +256,11 @@ function blocks(b, avail) {
       const cells = [];
       b.items.forEach((k, i) => {
         if (i) cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }));
-        cells.push(new TableCell({ borders: b.compact ? noBorders : { ...noBorders, top: { style: BorderStyle.SINGLE, size: 24, color: hex(k.hero ? ACCENT : k.accent || k.color) } }, shading: shade(b.compact ? k.fill : k.hero ? NAVY : tint(k.accent || k.color, 0.92)), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 120, bottom: 120, left: 160, right: 80 }, children: b.compact ? [
+        cells.push(new TableCell({ borders: b.compact ? noBorders : { top: mb, bottom: mb, right: NONE, left: { style: BorderStyle.SINGLE, size: 24, color: hex(k.hero ? NAVY : k.accent || k.color) } }, shading: b.compact ? shade(k.fill) : undefined, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 70, bottom: 70, left: 120, right: 40 }, children: b.compact ? [
           para([run(String(k.value), { size: 13, bold: true, color: k.color }), run(`  ${k.label}`, { size: 7, color: k.color })], { after: 0, line: 240 }),
         ] : [
-          para([run(String(k.value), { size: 24, bold: true, color: k.hero ? '#FFFFFF' : tint(k.accent || k.color, -0.15) })], { after: 0, line: 280 }),
-          para([run(k.label.toUpperCase(), { size: 6.5, bold: true, color: k.hero ? '#C9D6EA' : '#475467' })], { after: 0, line: 240 }),
-          ...(k.hero ? [] : [para([run(`${k.pct ?? 0}% of scope`, { size: 6.5, color: '#667085' })], { after: 0, line: 240 })]),
+          para([run(String(k.value), { size: 15, bold: true, color: k.hero ? NAVY : tint(k.accent || k.color, -0.1) }), ...(k.hero ? [] : [run(`  ${k.pct ?? 0}%`, { size: 7, color: '#98A2B3' })])], { after: 0, line: 260 }),
+          para([run(k.label, { size: 7, color: '#475467' })], { after: 0, line: 240 }),
         ] }));
       });
       const widths = b.items.flatMap((_, i) => (i ? [gap, cw] : [cw])).map((x) => Math.round(x * TW));

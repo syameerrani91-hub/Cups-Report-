@@ -4,7 +4,6 @@ import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDI
 import { recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
-import { ASME_FIELDS } from './asme.js';
 import { accent as accentOf, tint } from './color.js';
 
 const RED = '#FF0000';
@@ -127,11 +126,6 @@ export async function buildReport(p, type) {
     body.push({ t: 'spacer', h: 6 });
     body.push(gridTable('Probe type - Reference dB', tx.probeRef, true));
     body.push({ t: 'spacer', h: 10 });
-    // ASME Section V examination record (Art. 4 T-492 / Art. 5 T-591)
-    body.push({ t: 'spacer', h: 4 }, { t: 'subheading', text: 'Examination record (ASME Section V)' }, {
-      t: 'table', widths: [1.5, 2.8], align: 'left', size: 8.5, fullWidth: true,
-      body: ASME_FIELDS.map((f) => { const v = String((p.asme || {})[f.key] || '').trim(); return [{ text: f.label, bold: true }, v ? { text: v } : pend()]; }),
-    });
     if (modern) body.push({ t: 'subheading', text: 'CUPS indication classification' }, classificationTable(p));
     if (!modern) {
       paras(body, (tx.acceptance || []).map(R).join('\n\n'));
@@ -143,7 +137,7 @@ export async function buildReport(p, type) {
   if (!hidden.has('summaryTable')) {
     H('summaryTable');
     body.push({ t: 'para', text: R(tx.summaryTitle), bold: true });
-    body.push(frSummaryTable(p));
+    body.push(modern ? frLedger(p) : frSummaryTable(p));
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
   }
 
@@ -206,15 +200,59 @@ export async function buildReport(p, type) {
   return model;
 }
 
-// Classification legend as a clean table (Modern, Equipment section).
+// Modern: tone (text colour + soft pill fill) per result category.
+function tone(p, k) {
+  if (k.key === 'band') { const b = bandFor(k.label, p.criteria); const fg = accentOf(b?.fill || '#555555'); return { fg, bg: tint(fg, 0.86), label: k.label }; }
+  if (k.key === 'none') return { fg: '#2E7D32', bg: '#E7F4EA', label: 'No significant' };
+  if (k.key === 'restricted') return { fg: '#475467', bg: '#EEF0F4', label: 'Restricted' };
+  if (k.key === 'notinsp') return { fg: '#475467', bg: '#EEF0F4', label: 'Not inspected' };
+  return { fg: '#C00000', bg: '#FDECEC', label: 'Pending Verification' };
+}
+const limits = (p) => p.criteria.bands.slice(0, -1).map((b) => b.max).filter((x) => Number.isFinite(+x));
+
+// Classification legend (Modern, Equipment section): pill, range with a 0-100% scale, meaning, action.
 function classificationTable(p) {
+  const none = tone(p, { key: 'none' });
   const rows = [
-    [{ text: '', fill: '#2E7D32' }, { text: 'No significant indication', bold: true, align: 'left' }, { text: 'No measurable wall loss' }, { text: 'Noise or slight indication only', align: 'left' }, { text: 'Routine monitoring', align: 'left' }],
-    ...p.criteria.bands.map((b) => [
-      { text: '', fill: accentOf(b.fill) }, { text: `${b.label} indication`, bold: true, align: 'left' }, { text: `${describeBand(b)} wall loss`, bold: true }, { text: b.meaning || fallback(b).meaning || '', align: 'left' }, { text: bandAction(b), align: 'left' },
-    ]),
+    [{ text: 'No significant', pill: none }, { text: 'No measurable loss', color: none.fg, bold: true }, { text: 'Noise or slight indication only' }, { text: 'Routine monitoring' }],
+    ...p.criteria.bands.map((b) => {
+      const t = tone(p, { key: 'band', label: b.label });
+      return [{ text: b.label, pill: t }, { text: `${describeBand(b)} wall loss`, bold: true, color: t.fg, bar: { from: b.min, to: b.max, color: t.fg } }, { text: b.meaning || fallback(b).meaning || '' }, { text: bandAction(b) }];
+    }),
   ];
-  return { t: 'table', widths: [0.12, 1.25, 0.95, 1.5, 2], header: [hdr(['', 'Classification', 'Wall loss', 'Meaning', 'Recommended action'])], body: rows, align: 'center', size: 8.5, fullWidth: true };
+  return { t: 'table', style: 'ledger', widths: [1, 1.15, 1.45, 2.1], header: [['Classification', 'Wall loss range', 'Meaning', 'Recommended action'].map((x) => ({ text: x }))], body: rows, align: 'left', size: 8.5, fullWidth: true };
+}
+
+// Modern inspection summary: one clean ledger row per pipe support.
+function frLedger(p) {
+  const marks = limits(p);
+  const noMm = (c) => (c.color === RED || !c.text ? c : { ...c, text: c.text.replace(/mm(\*?)$/, '$1') });
+  const body = orderedPoints(p, 'FR').map((pt, i) => {
+    const r = p.final[pt.id];
+    const k = classify2(p, r);
+    const t = tone(p, k);
+    const wl = r ? parsePercent(r.wallLoss) : null;
+    let wlc;
+    if (k.key === 'pending') wlc = pend();
+    else if (k.key === 'restricted' || k.key === 'notinsp') wlc = { text: '-', color: '#98A2B3' };
+    else if (wl !== null) wlc = { text: `${wl}%`, bold: true, size: 9.5, color: t.fg, bar: { from: 0, to: wl, color: t.fg, marks } };
+    else wlc = { text: 'Nil', color: '#98A2B3' };
+    let rem = '';
+    if (k.key === 'restricted' || k.key === 'notinsp') rem = r.remarks || r.resultText || (k.key === 'restricted' ? 'Restricted scan area' : 'Not inspected');
+    else if (r?.remarks && !detectClassText(r.remarks)) rem = r.remarks;
+    return [
+      { text: String(i + 1).padStart(2, '0'), color: '#98A2B3' },
+      pt.lineNo ? { text: pt.lineNo, bold: true, color: NAVY, sub: compactPS(pt.point) || PENDING } : { ...pend(), sub: compactPS(pt.point) },
+      { text: pt.pipeSize || '' },
+      { ...noMm(thkCell(r, 'nominal')), align: 'right' }, { ...noMm(thkCell(r, 'remaining')), align: 'right' },
+      { text: r?.surface || 'N/A' },
+      wlc,
+      k.key === 'pending' ? pend() : { text: t.label, pill: t },
+      { text: rem, color: '#475467', size: 7.5 },
+    ];
+  });
+  const h = (text, align) => ({ text, align });
+  return { t: 'table', style: 'ledger', widths: [0.28, 1.45, 0.42, 0.66, 0.74, 0.88, 0.78, 1.06, 1.25], header: [[h('#'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h('Wall loss'), h('Classification'), h('Remarks')]], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
 }
 
 // Modern template: one compact sheet per pipe support - title, result
@@ -373,7 +411,7 @@ function dashboard(p, ds, withLegend, compact) {
     const c = classify2(p, r);
     if (c.key === 'band') cnt[c.label]++; else cnt[c.key]++;
     const rank = c.key === 'band' ? bands.findIndex((b) => b.label === c.label) : c.key === 'unclassified' ? 50 : c.key === 'restricted' || c.key === 'notinsp' ? -1 : -9;
-    const attention = (c.key === 'band' && rank > 0) || c.key === 'unclassified' || c.key === 'restricted' || c.key === 'notinsp';
+    const attention = (c.key === 'band' && rank > 0) || c.key === 'unclassified'; // restricted supports are not listed here (user request)
     if (attention) findings.push({ pt, r, c, rank, wl: parsePercent(r?.wallLoss) ?? -1 });
   }
   const restrictedFill = p.criteria.restrictedFill || '#FDE2E1';

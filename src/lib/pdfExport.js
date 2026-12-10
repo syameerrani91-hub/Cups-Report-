@@ -117,7 +117,26 @@ function cellNode(c, size, align) {
   if (c.fill) n.fillColor = c.fill;
   if (c.colSpan) n.colSpan = c.colSpan;
   n.margin = [1, 3, 1, 3];
-  return n;
+  if (!c.pill && !c.bar && !c.sub) return n;
+  const fs = n.fontSize;
+  const out = { stack: [], margin: n.margin, alignment: n.alignment };
+  if (c.fill) out.fillColor = c.fill;
+  if (c.colSpan) out.colSpan = c.colSpan;
+  delete n.fillColor; delete n.colSpan; n.margin = [0, 0, 0, 0];
+  if (c.pill) {
+    // rounded soft pill behind the label
+    const pf = fs - 0.5, w = String(c.text).length * pf * 0.56 + 12, h = pf + 6;
+    out.stack.push({ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: h / 2, color: c.pill.bg }] });
+    out.stack.push({ text: c.text, bold: true, fontSize: pf, color: c.pill.fg, alignment: 'left', relativePosition: { x: 6, y: -h + 2.4 } });
+  } else out.stack.push(n);
+  if (c.sub) out.stack.push({ text: c.sub, fontSize: fs - 1, color: '#667085', margin: [0, 1, 0, 0] });
+  if (c.bar) {
+    const W = 56, a = Math.max(0, Math.min(100, +c.bar.from || 0)), z = Math.max(a, Math.min(100, +c.bar.to || 0));
+    const shapes = [{ type: 'rect', x: 0, y: 0, w: W, h: 4, r: 2, color: '#EAECF0' }, { type: 'rect', x: (W * a) / 100, y: 0, w: Math.max(2, (W * (z - a)) / 100), h: 4, r: 2, color: c.bar.color }];
+    for (const m of c.bar.marks || []) shapes.push({ type: 'line', x1: (W * m) / 100, y1: -1.5, x2: (W * m) / 100, y2: 5.5, lineWidth: 0.6, lineColor: '#98A2B3' });
+    out.stack.push({ canvas: shapes, margin: [0, 2.5, 0, 0] });
+  }
+  return out;
 }
 
 function table(b, avail) {
@@ -125,6 +144,16 @@ function table(b, avail) {
   const sum = b.widths.reduce((a, x) => a + x, 0);
   const widths = b.widths.map((x) => (x / sum) * total - 6.75);
   const size = b.size || 9;
+  if (b.style === 'ledger') {
+    // clean ledger: light header with a navy rule, hairline row dividers, no vertical lines
+    const header = (b.header || []).map((r) => r.map((c) => ({ ...cellNode({ ...c, text: String(c.text || '').toUpperCase(), bold: true, color: '#475467', size: 6.8 }, size, c.align || 'left'), fillColor: '#F5F7FA', characterSpacing: 0.3, margin: [1, 3, 1, 3] })));
+    const body = (b.body || []).map((r) => r.map((c) => cellNode(c, size, b.align || 'left')));
+    const hr = header.length;
+    return {
+      table: { widths, headerRows: hr, dontBreakRows: true, keepWithHeaderRows: 1, body: [...header, ...body] },
+      layout: { hLineWidth: (i, node) => (i === 0 ? 0 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0, paddingTop: () => 3.5, paddingBottom: () => 3, paddingLeft: () => 4.5, paddingRight: () => 4.5 },
+    };
+  }
   const navyHead = (c) => (MOD && (!c.fill || c.fill === '#D9D9D9') ? { ...c, fill: NAVY, color: '#FFFFFF', bold: true } : c);
   const header = (b.header || []).map((r) => r.map((c) => cellNode(navyHead(c), size, 'center')));
   const body = (b.body || []).map((r, ri) => r.map((c) => cellNode(MOD && !c.fill && ri % 2 === 1 ? { ...c, fill: '#F4F6FA' } : c, size, b.align || 'left')));
@@ -156,30 +185,18 @@ function block(b, avail, model, topMargin) {
     case 'kpis': {
       const n = b.items.length;
       if (b.compact) return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ columns: [{ width: 'auto', text: String(k.value), fontSize: 13, bold: true, color: k.color }, { width: '*', text: k.label, fontSize: 7, color: k.color, margin: [5, 3, 0, 0] }], fillColor: k.fill, margin: [6, 3, 4, 3] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
-      // Card tiles: coloured top strip, big number, small caps label, share of scope with a mini bar.
-      const gap = 8, cw = (avail - gap * (n - 1)) / n, iw = cw - 20;
-      const tile = (k) => {
-        const ac = k.accent || k.color;
-        if (k.hero) return { fillColor: NAVY, stack: [
-          { canvas: [{ type: 'rect', x: 0, y: 0, w: cw, h: 4, color: ACCENT }] },
-          { margin: [10, 9, 10, 10], stack: [
-            { text: String(k.value), fontSize: 26, bold: true, color: '#FFFFFF' },
-            { text: k.label.toUpperCase(), fontSize: 6.5, bold: true, color: '#C9D6EA', characterSpacing: 0.4, margin: [0, 2, 0, 0] },
-          ] },
-        ] };
-        return { fillColor: shade(ac, 0.92), stack: [
-          { canvas: [{ type: 'rect', x: 0, y: 0, w: cw, h: 4, color: ac }] },
-          { margin: [10, 9, 10, 10], stack: [
-            { text: String(k.value), fontSize: 26, bold: true, color: shade(ac, -0.15) },
-            { text: k.label.toUpperCase(), fontSize: 6.5, bold: true, color: '#475467', characterSpacing: 0.4, margin: [0, 2, 0, 6] },
-            { canvas: [{ type: 'rect', x: 0, y: 0, w: iw, h: 4, r: 2, color: '#FFFFFF' }, { type: 'rect', x: 0, y: 0, w: Math.max(k.value ? 4 : 0, (iw * (k.pct || 0)) / 100), h: 4, r: 2, color: ac }] },
-            { text: `${k.pct ?? 0}% of scope`, fontSize: 6.5, color: '#667085', margin: [0, 3, 0, 0] },
-          ] },
-        ] };
-      };
-      const cells = [], widths = [];
-      b.items.forEach((k, i) => { if (i) { cells.push({ text: '' }); widths.push(gap - 0.01); } cells.push(tile(k)); widths.push(cw); });
-      return { table: { widths, body: [cells] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, 4], unbreakable: true };
+      // Slim summary strip: one bordered row; each cell = coloured marker, number, label.
+      const cells = b.items.map((k) => {
+        const ac = k.hero ? NAVY : (k.accent || k.color);
+        return { columns: [
+          { width: 3, canvas: [{ type: 'rect', x: 0, y: 1, w: 3, h: 26, r: 1.5, color: ac }] },
+          { width: '*', stack: [
+            { text: [{ text: String(k.value), fontSize: 15, bold: true, color: k.hero ? NAVY : shade(ac, -0.1) }, k.hero ? { text: '' } : { text: `  ${k.pct ?? 0}%`, fontSize: 7, color: '#98A2B3' }] },
+            { text: k.label, fontSize: 7, color: '#475467', margin: [0, 1, 0, 0] },
+          ], margin: [6, 0, 0, 0] },
+        ], margin: [8, 6, 4, 6] };
+      });
+      return { table: { widths: Array(n).fill('*'), body: [cells] }, layout: { hLineWidth: () => 0.6, vLineWidth: (i) => (i === 0 || i === n ? 0.6 : 0.4), hLineColor: () => '#D0D5DD', vLineColor: () => '#E4E7EC', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, 6], unbreakable: true };
     }
     case 'bar': {
       const total = Math.max(1, b.segments.reduce((a, x) => a + x.value, 0));

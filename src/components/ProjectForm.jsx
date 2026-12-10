@@ -3,7 +3,6 @@ import { Field, Text, Select, Card, FileButton, Thumb, Badge } from './ui.jsx';
 import { PROJECT_STATUSES, uid } from '../lib/model.js';
 import { putBlob } from '../lib/db.js';
 import { DEFAULT_CRITERIA, describeBand } from '../lib/calc.js';
-import { ASME_FIELDS } from '../lib/asme.js';
 
 export default function ProjectForm({ project: p, update, toast }) {
   const [tab, setTab] = useState(p.activeType === 'FR' ? 'fr' : 'pr');
@@ -41,14 +40,6 @@ export default function ProjectForm({ project: p, update, toast }) {
           <Field label="Inspection End Date"><Text type="date" value={p.info.endDate} onChange={setInfo('endDate')} /></Field>
           <Field label="Mobilisation Date"><Text type="date" value={p.info.mobilisationDate} onChange={setInfo('mobilisationDate')} /></Field>
           <Field label="Inspection Contractor"><Text value={p.info.contractor} onChange={setInfo('contractor')} /></Field>
-        </div>
-      </Card>
-
-      <Card title="Examination record (ASME Section V)" actions={<span className="muted small">Printed in the Final Report under Equipment. Blank items print as "Pending Verification".</span>}>
-        <div className="form-grid">
-          {ASME_FIELDS.map((f) => (
-            <Field key={f.key} label={`${f.label}${f.ref ? `  ${f.ref}` : ''}`}><Text value={(p.asme || {})[f.key] || ''} onChange={(v) => update((d) => { d.asme = { ...(d.asme || {}), [f.key]: v }; })} placeholder={f.hint} /></Field>
-          ))}
         </div>
       </Card>
 
