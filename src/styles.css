@@ -305,3 +305,11 @@ input.req { border-color: var(--red); background: #fff8f8; }
 .row-picked td { background: #fdecec !important; }
 .bulk-bar { display: flex; gap: 10px; align-items: center; background: #13294b; color: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; position: sticky; top: 0; z-index: 3; }
 .bulk-bar .btn.danger { background: #fff; } .bulk-bar .btn.ghost { color: #fff; }
+.proj-filters { margin-left: auto; } .proj-filters select { width: auto; }
+.proj-list { border-radius: 12px; border-color: var(--grey-1); overflow: visible; box-shadow: 0 6px 16px -12px #13294b33; }
+.proj-tbl td { vertical-align: middle; padding-top: 7px; padding-bottom: 7px; }
+.proj-tbl tbody tr:hover td { background: #f4f7fc; }
+.sev-bar.slim { height: 6px; margin-bottom: 2px; }
+.pager { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-top: 1px solid var(--grey-1); }
+td.right { text-align: right; }
+.proj-tbl .more { display: inline-block; vertical-align: middle; } .proj-tbl td { padding-top: 5px; padding-bottom: 5px; }

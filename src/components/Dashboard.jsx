@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { newProject, demoProject, uid, stats } from '../lib/model.js';
 import { DEFAULT_CRITERIA } from '../lib/calc.js';
 import { accent } from '../lib/color.js';
@@ -34,6 +34,13 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
   const restore = async ([f]) => {
     try { const p = await importProjectBackup(f); await refresh(); toast(`Project ${p.info.projectNo} restored`); } catch (e) { toast(e.message, 'error'); }
   };
+
+  const PAGE = 8;
+  const [q, setQ] = useState('');
+  const [stF, setStF] = useState('');
+  const [page, setPage] = useState(0);
+  const filtered = projects.filter((p) => (!stF || p.status === stF) && (!q || `${p.info.projectNo} ${p.info.clientName} ${p.info.platform}`.toLowerCase().includes(q.toLowerCase())));
+  const shown = filtered.slice(page * PAGE, (page + 1) * PAGE);
 
   // ---- aggregates for the overview ----
   const agg = { minor: 0, major: 0, severe: 0, restricted: 0, clean: 0, pending: 0, supports: 0, images: 0 };
@@ -112,7 +119,17 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
         </Card>
       </div>
 
-      <div className="section-head"><h3>Projects</h3><span className="muted small">{projects.length} total</span></div>
+      <div className="section-head">
+        <h3>Projects</h3><span className="muted small">{projects.length} total</span>
+        {projects.length > 0 && (
+          <div className="row gap proj-filters">
+            <input className="search" placeholder="Search project no., client, platform…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
+            <select value={stF} onChange={(e) => { setStF(e.target.value); setPage(0); }}>
+              <option value="">All status</option>{['Draft', 'Pending Review', 'Approved', 'Issued'].map((x) => <option key={x}>{x}</option>)}
+            </select>
+          </div>
+        )}
+      </div>
       {!projects.length ? (
         <div className="card empty dash-empty">
           <div className="dash-empty-icon">📋</div>
@@ -124,60 +141,59 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
           </div>
         </div>
       ) : (
-        <div className="proj-grid">
-          {projects.map((p) => {
-            const ds = p.finalCreated && Object.keys(p.final || {}).length ? 'final' : 'prelim';
-            const s = stats(p, ds);
-            const segs = [
-              [s.inspected - s.minor - s.major - s.severe - s.unclassified, '#2E7D32'], [s.minor, col('Minor', '#D9E1F2')], [s.major, col('Major', '#FFF2CC')],
-              [s.severe, col('Severe', '#FF6600')], [s.restricted + s.notInspected, '#B71C1C'], [s.total - s.inspected - s.restricted - s.notInspected + s.unclassified, '#D9DDE4'],
-            ];
-            const hasPR = (p.generated || []).some((g) => g.type === 'PR'), hasFR = (p.generated || []).some((g) => g.type === 'FR');
-            return (
-              <article key={p.id} className="proj-card">
-                <div className="proj-top">
-                  <div className="proj-avatar">{(p.info.platform || p.info.projectNo || 'P').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'P'}</div>
-                  <div className="grow" style={{ minWidth: 0 }}>
-                    <a className="proj-no" onClick={() => open(p.id)}>{p.info.projectNo || <i>Untitled</i>}</a>
-                    <div className="muted small ellipsis">{[p.info.clientName, p.info.platform].filter(Boolean).join(' · ') || 'No client yet'}</div>
-                  </div>
-                  <span className={`status-pill st-${(p.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`}>{p.status}</span>
-                </div>
-                <div className="proj-meta">
-                  <span>📅 {p.info.startDate || '—'} → {p.info.endDate || '—'}</span>
-                  <span>📍 {s.total} supports</span>
-                  <span>🖼 {(p.photos || []).length}</span>
-                </div>
-                <div className="sev-bar" title={`Minor ${s.minor} · Major ${s.major} · Severe ${s.severe} · Restricted ${s.restricted + s.notInspected}`}>
-                  {segs.filter(([v]) => v > 0).map(([v, c], i) => <span key={i} style={{ flex: v, background: c }} />)}
-                </div>
-                <div className="sev-legend">
-                  <span><i style={{ background: col('Minor', '#D9E1F2') }} />{s.minor} Minor</span>
-                  <span><i style={{ background: col('Major', '#FFF2CC') }} />{s.major} Major</span>
-                  <span><i style={{ background: col('Severe', '#FF6600') }} />{s.severe} Severe</span>
-                  <span className="muted">{ds === 'final' ? 'Final data' : 'Preliminary data'}</span>
-                </div>
-                <div className="proj-foot">
-                  <div className="row gap">
-                    <span className={`rep-chip ${hasPR ? 'on' : ''}`}>PR {hasPR ? '✓' : ''}</span>
-                    <span className={`rep-chip ${hasFR ? 'on' : p.finalCreated ? 'half' : ''}`}>FR {hasFR ? '✓' : ''}</span>
-                    <span className="muted tiny-t">Updated {new Date(p.updatedAt).toLocaleDateString()}</span>
-                  </div>
-                  <div className="row gap">
-                    <button className="btn small primary" onClick={() => open(p.id)}>Open</button>
-                    <details className="more">
-                      <summary className="btn small">⋯</summary>
-                      <div className="more-menu">
-                        <button onClick={() => duplicate(p)}>Duplicate</button>
-                        <button onClick={() => backup(p)}>Backup</button>
-                        <button className="danger" onClick={() => remove(p)}>Delete</button>
+        <div className="card proj-list">
+          <table className="tbl proj-tbl">
+            <thead><tr><th>Project</th><th>Client / Platform</th><th>Inspection dates</th><th>Supports</th><th style={{ width: 170 }}>Results</th><th>Reports</th><th>Status</th><th>Updated</th><th /></tr></thead>
+            <tbody>
+              {shown.map((p) => {
+                const ds = p.finalCreated && Object.keys(p.final || {}).length ? 'final' : 'prelim';
+                const s = stats(p, ds);
+                const segs = [
+                  [s.inspected - s.minor - s.major - s.severe - s.unclassified, '#2E7D32'], [s.minor, col('Minor', '#D9E1F2')], [s.major, col('Major', '#FFF2CC')],
+                  [s.severe, col('Severe', '#FF6600')], [s.restricted + s.notInspected, '#B71C1C'], [s.total - s.inspected - s.restricted - s.notInspected + s.unclassified, '#D9DDE4'],
+                ];
+                const hasPR = (p.generated || []).some((g) => g.type === 'PR'), hasFR = (p.generated || []).some((g) => g.type === 'FR');
+                return (
+                  <tr key={p.id} onDoubleClick={() => open(p.id)}>
+                    <td><a className="proj-no" onClick={() => open(p.id)}>{p.info.projectNo || <i>Untitled</i>}</a></td>
+                    <td className="ellipsis" style={{ maxWidth: 260 }}>{p.info.clientName || <span className="muted">—</span>}<div className="muted tiny-t">{p.info.platform}</div></td>
+                    <td className="small nowrap">{p.info.startDate || '—'} → {p.info.endDate || '—'}</td>
+                    <td className="center">{s.total}</td>
+                    <td>
+                      <div className="sev-bar slim" title={`Minor ${s.minor} · Major ${s.major} · Severe ${s.severe} · Restricted ${s.restricted + s.notInspected} (${ds === 'final' ? 'final' : 'preliminary'} data)`}>
+                        {segs.filter(([v]) => v > 0).map(([v, c], i) => <span key={i} style={{ flex: v, background: c }} />)}
                       </div>
-                    </details>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+                      <div className="tiny-t muted">{s.minor} Mi · {s.major} Ma · <b style={{ color: s.severe ? '#C62828' : undefined }}>{s.severe} Se</b></div>
+                    </td>
+                    <td className="nowrap"><span className={`rep-chip ${hasPR ? 'on' : ''}`}>PR</span> <span className={`rep-chip ${hasFR ? 'on' : p.finalCreated ? 'half' : ''}`}>FR</span></td>
+                    <td><span className={`status-pill st-${(p.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`}>{p.status}</span></td>
+                    <td className="small nowrap muted">{new Date(p.updatedAt).toLocaleDateString()}</td>
+                    <td className="nowrap right">
+                      <button className="btn small primary" onClick={() => open(p.id)}>Open</button>{' '}
+                      <details className="more">
+                        <summary className="btn small">⋯</summary>
+                        <div className="more-menu">
+                          <button onClick={() => duplicate(p)}>Duplicate</button>
+                          <button onClick={() => backup(p)}>Backup</button>
+                          <button className="danger" onClick={() => remove(p)}>Delete</button>
+                        </div>
+                      </details>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!filtered.length && <div className="empty">No project matches the search.</div>}
+          {filtered.length > PAGE && (
+            <div className="pager">
+              <span className="muted small">Showing {page * PAGE + 1}-{Math.min(filtered.length, (page + 1) * PAGE)} of {filtered.length}</span>
+              <div className="row gap">
+                <button className="btn small" disabled={page === 0} onClick={() => setPage(page - 1)}>◀ Prev</button>
+                <button className="btn small" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next ▶</button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
