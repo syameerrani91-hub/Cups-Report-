@@ -131,13 +131,13 @@ function cellNode(c, size, align) {
     out.stack.push({ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: h / 2, color: c.pill.bg }] });
     out.stack.push({ text: c.text, bold: true, fontSize: pf, color: c.pill.fg, alignment: 'left', relativePosition: { x: 6, y: -h + 2.4 } });
   } else out.stack.push(n);
-  if (c.sub) out.stack.push({ text: c.sub, fontSize: fs - 1, color: '#667085', margin: [0, 1, 0, 0] });
   if (c.bar) {
     const W = 42, a = Math.max(0, Math.min(100, +c.bar.from || 0)), z = Math.max(a, Math.min(100, +c.bar.to || 0));
     const shapes = [{ type: 'rect', x: 0, y: 0, w: W, h: 4, r: 2, color: '#EAECF0' }, { type: 'rect', x: (W * a) / 100, y: 0, w: Math.max(2, (W * (z - a)) / 100), h: 4, r: 2, color: c.bar.color }];
     for (const m of c.bar.marks || []) shapes.push({ type: 'line', x1: (W * m) / 100, y1: -1.5, x2: (W * m) / 100, y2: 5.5, lineWidth: 0.6, lineColor: '#98A2B3' });
     out.stack.push({ canvas: shapes, margin: [0, 2.5, 0, 0] });
   }
+  if (c.sub) out.stack.push({ text: c.sub, fontSize: c.subSize || fs - 1, color: '#667085', margin: [0, 1, 0, 0] });
   return out;
 }
 

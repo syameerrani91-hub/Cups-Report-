@@ -1,7 +1,7 @@
 // Builds a renderer-neutral report model from project data. Both the PDF and
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
-import { EQUIPMENT_HEAD, defaultEquipment, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
+import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
 import { accent as accentOf, tint } from './color.js';
@@ -99,6 +99,8 @@ export async function buildReport(p, type) {
   const num = {}; numbered.forEach((s, i) => { num[s.key] = `${i + 1}.0`; });
   const title = (k) => (modern && k === 'equipment' ? 'Equipment' : FR_SECTIONS.find((s) => s.key === k).label.replace(/^\d+\.0\s*/, '').replace(' (per pipe support)', '')); // Modern: equipment only, no acceptance criteria (user request)
 
+  if (modern && !hidden.has('doccontrol')) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: docControl(p, ri, tx, R) });
+
   if (!hidden.has('toc')) {
     const rows = [];
     if (modern) numbered.forEach((s) => rows.push([{ text: num[s.key], bold: true, color: '#13294B' }, { text: title(s.key), align: 'left' }, { pageRef: `sec_${s.key}` }]));
@@ -116,7 +118,7 @@ export async function buildReport(p, type) {
   if (!hidden.has('exec')) { H('exec'); paras(body, R(tx.exec)); if (modern) { body.push(...dashboard(p, 'final', false, false)); /* legend moved next to the summary table (user request) */ model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) }); } }
   if (!hidden.has('intro')) { H('intro'); paras(body, R(tx.intro)); }
   if (!hidden.has('objective')) { H('objective'); paras(body, R(tx.objective)); }
-  if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); }
+  if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); if (modern) body.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Methodology parameters' }, ledgerGrid(grid(tx, 'methodology'), R, [1.2, 3])] }); }
   if (!hidden.has('conclusion')) { H('conclusion'); if (tx.conclusionIntro) paras(body, R(tx.conclusionIntro)); if ((tx.conclusion || []).length) body.push({ t: 'bullets', items: (tx.conclusion || []).map(R) }); if (modern) body.push(...frConclusion(p)); }
   if (body.length) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
 
@@ -144,7 +146,7 @@ export async function buildReport(p, type) {
   if (!hidden.has('summaryTable')) {
     H('summaryTable');
     body.push({ t: 'para', text: R(tx.summaryTitle), bold: true });
-    body.push(modern ? frLedger(p) : frSummaryTable(p));
+    body.push(...[].concat(modern ? frLedger(p) : frSummaryTable(p)));
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
   }
 
@@ -204,6 +206,7 @@ export async function buildReport(p, type) {
       }
     }
   }
+  if (modern && !hidden.has('appendix')) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: appendices(p, tx, R) });
   return model;
 }
 
@@ -222,6 +225,66 @@ function equipmentTable(p, tx) {
   return { t: 'table', style: 'ledger', widths: [1.1, 1.2, 1.4, 1.4], header: [EQUIPMENT_HEAD.map((x) => ({ text: x }))], body: rows, align: 'left', size: 9, fullWidth: true };
 }
 
+// Editable grids with defaults for older projects.
+const grid = (tx, k) => (tx[k] && tx[k].length ? tx[k] : DEFAULT_FR_TEXT[k]);
+// Grid (first row = header) as a ledger table; blank cells -> Pending Verification.
+function ledgerGrid(g, R, widths, emptyText) {
+  const [head, ...rows] = g;
+  const n = head.length;
+  const body = rows.filter((r) => r.some((x) => String(x || '').trim())).map((r) => Array.from({ length: n }, (_, j) => {
+    const v = R(String(r[j] || '').trim());
+    return j === 0 ? { text: v || PENDING, bold: true, color: v ? NAVY : RED } : v ? { text: v } : pend();
+  }));
+  if (!body.length) body.push([{ text: emptyText || PENDING, color: emptyText ? '#475467' : RED, colSpan: n }, ...Array(n - 1).fill({ text: '' })]);
+  return { t: 'table', style: 'ledger', widths: widths || head.map(() => 1), header: [head.map((h) => ({ text: h }))], body, align: 'left', size: 8.5, fullWidth: true };
+}
+
+function docControl(p, ri, tx, R) {
+  const kv = (k, v) => [{ text: k, bold: true, color: NAVY }, v ? { text: v } : pend()];
+  const period = p.info.startDate && p.info.endDate ? `${longDate(p.info.startDate)} - ${longDate(p.info.endDate)}` : '';
+  const revs = (tx.revisions || []).filter((r) => r.some((x) => String(x || '').trim()));
+  return [
+    { t: 'heading', text: 'Document Control' },
+    { t: 'subheading', text: 'Document information' },
+    { t: 'table', style: 'ledger', widths: [1.3, 3], header: [[{ text: 'Item' }, { text: 'Detail' }]], body: [
+      kv('Document title', `Final Inspection Report - ${p.info.technique || 'Corrosion Under Pipe Support (CUPS)'}${p.info.scopeTitle ? ` on ${p.info.scopeTitle}` : ''}`),
+      kv('Report number', ri.reportNo), kv('Client', p.info.clientName), kv('Facility', p.info.platform), kv('Inspection period', period),
+      kv('Related report', p.info.pr?.reportNo ? `${p.info.pr.reportNo} (Preliminary)` : ''),
+      kv('Current revision', ri.revision),
+    ], align: 'left', size: 9, fullWidth: true },
+    { t: 'subheading', text: 'Revision history' },
+    ledgerGrid([['Rev.', 'Revised paragraphs', 'Description', 'Reason'], ...revs], R, [0.5, 1.2, 1.8, 1.5]),
+    { t: 'subheading', text: 'Distribution' },
+    ledgerGrid(grid(tx, 'distribution'), R, [0.5, 2.6, 1.2]),
+  ];
+}
+
+// Personnel grid; when none entered, list the report's prepared/reviewed signers (qualification details pending).
+function personnelGrid(p, tx) {
+  const g = grid(tx, 'personnel');
+  if (g.slice(1).some((r) => r.some((x) => String(x || '').trim()))) return g;
+  const fr = p.info.fr || {};
+  const rows = ['prepared', 'reviewed'].map((k) => fr[k]).filter((x) => x && x.name).map((x) => [x.name, x.position || '', '', '', '', '']);
+  return [g[0], ...rows];
+}
+
+function appendices(p, tx, R) {
+  const scans = [];
+  p.points.forEach((pt, i) => {
+    const r = p.final[pt.id]; const k = classify2(p, r); const t = tone(p, k); const wl = parsePercent(r?.wallLoss);
+    const ph = p.photos.filter((x) => x.pointId === pt.id && x.category === 'scan');
+    const ids = ph.length ? ph.map((x) => (x.caption && x.caption !== 'CUPS Scan Image' ? x.caption : `${pt.lineNo} (${compactPS(pt.point)})`) + (x.direction ? ` - ${x.direction}` : '')).join('\n') : '';
+    scans.push([{ text: String(i + 1).padStart(2, '0'), color: '#98A2B3' }, ids ? { text: ids } : k.key === 'restricted' || k.key === 'notinsp' ? { text: 'No scan (not fully scanned)', color: '#475467' } : pend(), { text: wl === null ? '-' : `${wl}%`, bold: true, color: t.fg }, k.key === 'pending' ? pend() : { text: t.label, pill: t }]);
+  });
+  return [
+    { t: 'heading', text: 'Appendices' },
+    { t: 'subheading', text: 'Appendix A - Scan records' },
+    { t: 'table', style: 'ledger', widths: [0.4, 3, 0.8, 1.2], header: [['No', 'Scan identification', 'Wall loss', 'Classification'].map((x) => ({ text: x }))], body: scans, align: 'left', size: 8, fullWidth: true, repeatHeader: true },
+    { t: 'group', blocks: [{ t: 'subheading', text: 'Appendix B - Personnel qualifications' }, ledgerGrid(personnelGrid(p, tx), R, [1.4, 1.2, 1, 0.6, 1, 0.8])] },
+    { t: 'group', blocks: [{ t: 'subheading', text: 'Appendix C - Calibration and reference records' }, ledgerGrid(grid(tx, 'calRecords'), R, [1.6, 2, 1])] },
+  ];
+}
+
 // Modern FR conclusion, generated from the final data (reference sample 11.1-11.5).
 function frConclusion(p) {
   const bands = p.criteria.bands;
@@ -237,7 +300,9 @@ function frConclusion(p) {
   out.push({ t: 'bullets', items: [`${done.length} of ${rows.length} planned pipe supports were screened by CUPS.${notDone.length ? ` Not fully scanned: ${notDone.map(name).join(', ')}.` : ' No outstanding items.'}`] });
   out.push({ t: 'subheading', text: 'General condition' });
   const parts = [rows.filter((x) => x.c.key === 'none').length ? `${rows.filter((x) => x.c.key === 'none').length} no significant indication` : '', ...bands.map((b) => (count(b.label) ? `${count(b.label)} ${b.label}` : ''))].filter(Boolean);
-  out.push({ t: 'bullets', items: [wls.length ? `Wall loss from ${Math.min(...wls)}% to ${Math.max(...wls)}%: ${parts.join(', ')}.` : 'No wall loss values recorded yet (Pending Verification).'] });
+  const cmp = done.map((x) => { const pv = parsePercent(x.r?.prevWallLoss), cv = wlOf(x); return pv !== null && cv !== null ? +(cv - pv).toFixed(1) : null; }).filter((v) => v !== null);
+  out.push({ t: 'bullets', items: [wls.length ? `Wall loss from ${Math.min(...wls)}% to ${Math.max(...wls)}%: ${parts.join(', ')}.` : 'No wall loss values recorded yet (Pending Verification).',
+    ...(cmp.length ? [`Compared with the previous campaign${p.info.prevCampaign ? ` (${p.info.prevCampaign})` : ''}: ${cmp.length} support${cmp.length > 1 ? 's' : ''} with a previous result; change from ${Math.min(...cmp) > 0 ? '+' : ''}${Math.min(...cmp)} to ${Math.max(...cmp) > 0 ? '+' : ''}${Math.max(...cmp)} percentage points. No corrosion rate is derived.`] : [])] });
   const sig = rows.filter((x) => (x.c.key === 'band' && bands.findIndex((b) => b.label === x.c.label) > 0) || x.c.key === 'unclassified').sort((a, b) => (wlOf(b) ?? -1) - (wlOf(a) ?? -1));
   if (sig.length) {
     out.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Significant indications' }, { t: 'table', style: 'ledger', widths: [0.4, 1.8, 0.7, 0.9, 1.3], header: [['No', 'Line no.', 'Point', 'Wall loss', 'Classification'].map((t) => ({ text: t }))], body: sig.map((x) => {
@@ -336,6 +401,7 @@ function classificationTable(p) {
 // Modern inspection summary: one clean ledger row per pipe support.
 function frLedger(p) {
   const marks = limits(p);
+  const hasPrev = p.points.some((pt) => parsePercent(p.final[pt.id]?.prevWallLoss) !== null);
   const noMm = (c) => (c.color === RED || !c.text ? c : { ...c, text: c.text.replace(/mm(\*?)$/, '$1') });
   const body = orderedPoints(p, 'FR').map((pt, i) => {
     const r = p.final[pt.id];
@@ -350,7 +416,7 @@ function frLedger(p) {
     let rem = '';
     if (k.key === 'restricted' || k.key === 'notinsp') rem = r.remarks || r.resultText || (k.key === 'restricted' ? 'Restricted scan area' : 'Not inspected');
     else if (r?.remarks && !detectClassText(r.remarks)) rem = r.remarks;
-    return [
+    const row = [
       { text: String(i + 1).padStart(2, '0'), color: '#98A2B3' },
       pt.lineNo ? { text: pt.lineNo, bold: true, color: NAVY, sub: compactPS(pt.point) || PENDING } : { ...pend(), sub: compactPS(pt.point) },
       { text: pt.pipeSize || '' },
@@ -360,9 +426,20 @@ function frLedger(p) {
       k.key === 'pending' ? pend() : { text: t.label, pill: t, inset: 8 },
       { text: rem, color: '#475467', size: 7.5 },
     ];
+    if (hasPrev) {
+      // previous campaign shown under the current wall loss (keeps the table on one page)
+      const pv = parsePercent(r?.prevWallLoss);
+      const ch = pv !== null && wl !== null ? +(wl - pv).toFixed(1) : null;
+      row[6] = { ...row[6], subSize: 6.5, sub: pv === null ? 'Prev. NA' : `Prev. ${pv}%${ch === null ? '' : ` (${ch > 0 ? '+' : ''}${ch})`}` };
+    }
+    return row;
   });
   const h = (text, align) => ({ text, align });
-  return { t: 'table', style: 'ledger', widths: [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.72, 1.12, 1.24], header: [[h('No'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h('Wall loss'), h('Classification'), h('Remarks')]], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
+  const head = [h('No'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h(hasPrev ? 'Wall loss / prev.' : 'Wall loss'), h('Classification'), h('Remarks')];
+  const widths = hasPrev ? [0.3, 1.38, 0.42, 0.66, 0.74, 0.84, 0.9, 1.06, 1.12] : [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.78, 1.08, 1.2];
+  const tbl = { t: 'table', style: 'ledger', widths, header: [head], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
+  if (!hasPrev) return tbl;
+  return [tbl, { t: 'para', size: 7.5, color: '#667085', text: `Prev. = wall loss from the previous campaign${p.info.prevCampaign ? ` (${p.info.prevCampaign})` : ''}; change in percentage points. NA: no previous result. No corrosion rate is derived.` }];
 }
 
 // Modern template: one compact sheet per pipe support - title, result

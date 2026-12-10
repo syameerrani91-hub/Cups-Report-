@@ -24,6 +24,7 @@ export const PR_SECTIONS = [
 export const FR_SECTIONS = [
   { key: 'cover', label: 'Cover page' },
   { key: 'revision', label: 'Revision status / summary of changes' },
+  { key: 'doccontrol', label: 'Document control (Modern)' },
   { key: 'toc', label: 'Table of contents' },
   { key: 'exec', label: '1.0 Executive Summary' },
   { key: 'intro', label: '2.0 Introduction' },
@@ -33,6 +34,7 @@ export const FR_SECTIONS = [
   { key: 'equipment', label: '6.0 Equipment & Acceptance Criteria' },
   { key: 'summaryTable', label: '7.0 Inspection Summary' },
   { key: 'details', label: '8.0 Detailed Inspection Findings (per pipe support)' },
+  { key: 'appendix', label: 'Appendices (Modern)' },
 ];
 
 export const TOKENS = {
@@ -94,6 +96,11 @@ export const DEFAULT_FR_TEXT = {
   revisions: [
     ['A', '-', 'Issued for use', '-'],
   ],
+  // Modern template extras (from the reference sample). Blank cells print as Pending Verification.
+  distribution: [['Copy', 'Recipient', 'Format'], ['1', '{{client}}', 'PDF'], ['2', 'Velosi - project file', 'PDF']],
+  methodology: [['Parameter', 'Information'], ['Written procedure', ''], ['Surface preparation', ''], ['Probe selection', ''], ['Probe positioning', ''], ['Scan coverage', ''], ['Reference arrangement', ''], ['Signal evaluation', ''], ['Personnel', '']],
+  personnel: [['Name', 'Role', 'Scheme', 'Level', 'Cert. No.', 'Expiry']],
+  calRecords: [['Record', 'Reference', 'Status'], ['Instrument calibration certificate', '', ''], ['Reference block certificates', '', ''], ['Sensitivity verification log', '', '']],
   summaryTitle: '{{client}} – ({{platform}})',
 };
 

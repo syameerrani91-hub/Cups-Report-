@@ -79,6 +79,13 @@ export default function DataManager({ project: p, update, toast, setView }) {
               <button className="btn small ghost" onClick={() => setPicked(new Set())}>Clear selection</button>
             </div>
           )}
+          {isFinal && (
+            <div className="row gap" style={{ margin: '4px 0 8px' }}>
+              <span className="small">Previous campaign (optional, for comparison):</span>
+              <Text value={p.info.prevCampaign} onChange={(v) => update((d) => { d.info.prevCampaign = v; })} placeholder="e.g. March 2024" className="w-m" />
+              <span className="muted small">Enter previous wall loss per row under "Wall Loss". Shown in the report only when filled.</span>
+            </div>
+          )}
           {/* Remarks: pick a standard remark or type a new one; remarks already used in this project are offered too */}
           <datalist id="remark-options">
             {[...new Set([...REMARK_OPTIONS, ...Object.values(p.prelim || {}), ...Object.values(p.final || {})].map((x) => (typeof x === 'string' ? x : x && x.remarks) || '').map((x) => x.trim()).filter(Boolean))].map((x) => <option key={x} value={x} />)}
@@ -132,7 +139,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
                         <td><Text value={r.probe} onChange={(v) => setRec(pt.id, 'probe', v)} className="w-m" /></td>
                       </>
                     )}
-                    <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-s" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}</td>
+                    <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-s" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}{isFinal && <><div className="muted tiny-t">Previous:</div><Text value={r.prevWallLoss} onChange={(v) => setRec(pt.id, 'prevWallLoss', v)} className="w-s" placeholder="prev %" title="Wall loss from the previous campaign (optional)" /></>}</td>
                     <td className="nowrap">
                       {cls.label ? <ClassBadge label={cls.label} p={p} /> : wl !== null ? <Badge kind="red" title={cls.reason || crit?.reason}>{PENDING}</Badge> : <span className="muted">—</span>}
                       {!restricted && wl !== null && (
