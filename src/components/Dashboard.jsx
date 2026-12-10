@@ -91,18 +91,6 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
         </Card>
       </div>
 
-      {!projects.length && (
-        <div className="card empty dash-empty">
-          <div className="dash-empty-icon">📋</div>
-          <b>No projects yet</b>
-          <div className="muted">Create a new project, or load the reference example to see a complete dataset with QC findings.</div>
-          <div className="row gap" style={{ justifyContent: 'center', marginTop: 12 }}>
-            <button className="btn primary" onClick={create}>+ New project</button>
-            <button className="btn" onClick={demo}>Load reference example</button>
-          </div>
-        </div>
-      )}
-
       <div className="section-head"><h3>Workflow</h3></div>
       <div className="flow">
         {[
