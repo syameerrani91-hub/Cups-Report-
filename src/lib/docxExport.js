@@ -1,0 +1,270 @@
+// Renders the report model to an editable Word document (.docx).
+import {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, ImageRun, Header, Footer,
+  AlignmentType, PageNumber, PageBreak, TableLayoutType, PageOrientation, BorderStyle, ShadingType, VerticalAlign, Bookmark, PageReference, UnderlineType,
+} from 'docx';
+import { dataUrlToBytes, fit } from './images.js';
+
+const TW = 20; // twips per pt
+const PX = 96 / 72; // docx image px per pt
+const A4 = { w: 595.28, h: 841.89 };
+const M = { l: 45, r: 45, b: 50 };
+const FONT = 'Tahoma';
+const hex = (c) => { if (!c) return undefined; let h = c.replace('#', '').toUpperCase(); if (h.length === 3) h = h.split('').map((x) => x + x).join(''); return h; };
+const border = { style: BorderStyle.SINGLE, size: 6, color: '000000' };
+const NAVY = '#13294B', ACCENT = '#2B6CB0';
+let MOD = false;
+const NONE = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const noBorders = { top: NONE, bottom: NONE, left: NONE, right: NONE };
+const mb = { style: BorderStyle.SINGLE, size: 4, color: 'C5CCD8' };
+const mBorders = { top: mb, bottom: mb, left: { ...mb, color: 'DDE2EA' }, right: { ...mb, color: 'DDE2EA' } };
+const shade = (f) => (f ? { fill: hex(f), type: ShadingType.CLEAR, color: 'auto' } : undefined);
+const borders = { top: border, bottom: border, left: border, right: border };
+
+const run = (text, o = {}) => new TextRun({ text: String(text ?? ''), font: FONT, size: Math.round((o.size || 10) * 2), bold: !!o.bold, color: hex(o.color), underline: o.underline ? { type: UnderlineType.SINGLE } : undefined });
+const para = (children, o = {}) => new Paragraph({ children, alignment: o.align || AlignmentType.LEFT, spacing: { after: (o.after ?? 120), before: o.before || 0, line: o.line || 300 }, indent: o.indent ? { left: o.indent * TW } : undefined, bullet: o.bullet ? { level: 0 } : undefined, keepNext: !!o.keepNext });
+const ALIGN = { center: AlignmentType.CENTER, left: AlignmentType.LEFT, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED };
+
+function img(i, maxWpt, maxHpt) {
+  if (!i) return null;
+  const f = fit(i.width, i.height, maxWpt * PX, maxHpt * PX);
+  return new ImageRun({ type: i.type === 'png' ? 'png' : 'jpg', data: dataUrlToBytes(i.dataUrl), transformation: { width: f.width, height: f.height } });
+}
+
+function cellParas(c, size, align, keep) {
+  const a = ALIGN[c.align || align] || AlignmentType.CENTER;
+  if (c.pageRef) return [new Paragraph({ alignment: a, children: [new PageReference(c.pageRef)] })];
+  const lines = c.runs ? [c.runs] : String(c.text ?? '').split('\n').map((t) => [{ text: t }]);
+  return lines.map((rs) => new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: rs.map((r) => run(r.text, { size: c.size || size, bold: c.bold, color: r.color || c.color })) }));
+}
+
+function table(b, avail) {
+  const total = b.fullWidth ? avail : Math.min(avail, b.maxWidth || avail);
+  const sum = b.widths.reduce((a, x) => a + x, 0);
+  const widths = b.widths.map((x) => Math.round((x / sum) * total * TW));
+  const size = b.size || 9;
+  const mk = (row, isHeader, rowIdx = 0) => {
+    const cells = [];
+    for (let i = 0; i < row.length; i++) {
+      let c = row[i];
+      if (MOD && isHeader && (!c.fill || c.fill === '#D9D9D9')) c = { ...c, fill: NAVY, color: '#FFFFFF', bold: true, runs: c.runs && c.runs.map((r) => ({ ...r, color: '#FFFFFF' })) };
+      else if (MOD && !isHeader && !c.fill && rowIdx % 2 === 1) c = { ...c, fill: '#F4F6FA' };
+      const span = c.colSpan || 1;
+      cells.push(new TableCell({
+        children: cellParas(c, size, isHeader ? 'center' : b.align || 'left', b.keep),
+        columnSpan: span > 1 ? span : undefined,
+        width: { size: widths.slice(i, i + span).reduce((a, x) => a + x, 0), type: WidthType.DXA },
+        shading: c.fill ? { fill: hex(c.fill), type: ShadingType.CLEAR, color: 'auto' } : undefined,
+        verticalAlign: VerticalAlign.CENTER, borders: MOD ? mBorders : borders,
+        margins: MOD ? (b.dense ? { top: 30, bottom: 30, left: 60, right: 60 } : { top: 70, bottom: 70, left: 80, right: 80 }) : { top: 60, bottom: 60, left: 60, right: 60 },
+      }));
+      i += span - 1;
+    }
+    return new TableRow({ children: cells, tableHeader: isHeader && b.repeatHeader !== false, cantSplit: true, height: b.rowHeight ? { value: b.rowHeight * TW, rule: 'atLeast' } : undefined });
+  };
+  return new Table({ width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, columnWidths: widths, alignment: AlignmentType.CENTER, rows: [...(b.header || []).map((r) => mk(r, true)), ...(b.body || []).map((r, ri) => mk(r, false, ri))] });
+}
+
+function photoTable(row, avail) {
+  const two = row.length === 2;
+  const cw = two ? avail * 0.48 : avail * 0.54;
+  const h = two ? 195 : 225;
+  const cell = (children, fill) => new TableCell({ children, borders, width: { size: Math.round(cw * TW), type: WidthType.DXA }, verticalAlign: VerticalAlign.CENTER, shading: fill ? { fill, type: ShadingType.CLEAR, color: 'auto' } : undefined, margins: { top: 80, bottom: 80, left: 60, right: 60 } });
+  const imgs = row.map((it) => it.missing
+    ? cell([para([run('PHOTO MISSING', { bold: true, color: '#C00000', size: 11 })], { align: AlignmentType.CENTER, before: 1200, after: 60 }), para([run(`${it.caption} - Pending Verification`, { color: '#C00000', size: 8 })], { align: AlignmentType.CENTER, after: 1200 })], 'FFF4F4')
+    : cell([new Paragraph({ alignment: AlignmentType.CENTER, children: [img(it.img, cw - 14, h)] })]));
+  const caps = row.map((it) => cell([para([run(it.caption, { size: 10 })], { align: AlignmentType.CENTER, after: 0 })]));
+  return new Table({ alignment: AlignmentType.CENTER, columnWidths: row.map(() => Math.round(cw * TW)), rows: [new TableRow({ children: imgs, cantSplit: true }), new TableRow({ children: caps, cantSplit: true })] });
+}
+
+function modernHeader(model, pageW) {
+  const w = pageW - 90;
+  const cell = (children, width, align) => new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(width * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children })] });
+  const logo = (l) => (l ? [img(l, 95, 36)] : []);
+  const kids = [
+    new Table({ alignment: AlignmentType.CENTER, columnWidths: [110, w - 220, 110].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [
+      cell(logo(model.logos.client), 110, AlignmentType.LEFT),
+      new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round((w - 220) * TW), type: WidthType.DXA }, children: [
+        para([run(model.headerTitle, { bold: true, size: model.type === 'FR' ? 14 : 12, color: NAVY })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
+        para([run(model.reportNo || '', { size: 8, color: '#667085' })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
+      ] }),
+      cell(logo(model.logos.contractor), 110, AlignmentType.RIGHT),
+    ] })] }),
+    new Paragraph({ spacing: { before: 80, after: 0 }, border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: hex(NAVY), space: 1 } }, children: [] }),
+  ];
+  if (model.draft) kids.push(para([run('DRAFT - not for issue', { bold: true, color: '#C00000', size: 8 })], { align: AlignmentType.RIGHT, after: 0, before: 40 }));
+  return new Header({ children: kids });
+}
+
+function headerFor(model, pageW) {
+  if (MOD) return modernHeader(model, pageW);
+  const w = pageW - 60;
+  const logoCell = (l) => new TableCell({ borders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(w * 0.22 * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: AlignmentType.CENTER, children: l ? [img(l, 105, 42)] : [] })] });
+  const kids = [
+    new Table({
+      alignment: AlignmentType.CENTER, columnWidths: [w * 0.22, w * 0.56, w * 0.22].map((x) => Math.round(x * TW)),
+      rows: [new TableRow({ children: [logoCell(model.logos.client), new TableCell({ borders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(w * 0.56 * TW), type: WidthType.DXA }, children: [para([run(model.headerTitle, { bold: true, size: model.type === 'FR' ? 17 : 13 })], { align: AlignmentType.CENTER, after: 0 })] }), logoCell(model.logos.contractor)] })],
+    }),
+  ];
+  if (model.legend) { kids.push(para([], { after: 120 })); kids.push(table(model.legend, pageW - 90)); }
+  if (model.draft) kids.push(para([run('DRAFT - not for issue', { bold: true, color: '#C00000', size: 9 })], { align: AlignmentType.RIGHT, after: 0 }));
+  return new Header({ children: kids });
+}
+
+const modernFooter = (model) => new Footer({ children: [new Paragraph({
+  border: { top: { style: BorderStyle.SINGLE, size: 4, color: 'C5CCD8', space: 4 } },
+  tabStops: [{ type: 'right', position: Math.round((A4.w - M.l - M.r) * TW) }],
+  children: [
+    run(model.reportNo || '', { size: 8, bold: true, color: NAVY }),
+    run(model.draft ? '   DRAFT - not for issue' : '', { size: 8, color: '#C00000' }),
+    new TextRun({ font: FONT, size: 16, color: '667085', children: ['\tPage ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES] }),
+  ] })] });
+const footer = (model) => MOD ? modernFooter(model) : new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ font: 'Arial', size: 20, children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES] })] })] });
+
+function blocks(b, avail) {
+  switch (b.t) {
+    case 'heading': {
+      if (MOD) {
+        const r = run(b.text.replace(/\s{2,}/g, '  '), { bold: true, size: 13, color: NAVY });
+        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(ACCENT), space: 3 } }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
+      }
+      const r = run(b.text, { bold: true, size: 11, underline: b.underline });
+      return [para([b.id ? new Bookmark({ id: b.id, children: [r] }) : r], { align: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, before: 120, after: 160, keepNext: true })];
+    }
+    case 'para': return [para([run(b.text, { bold: b.bold, size: b.size || 10, color: b.color })], { align: b.justify ? AlignmentType.JUSTIFIED : AlignmentType.LEFT, line: 360 })];
+    case 'bullets': return b.items.map((t) => para([run(t)], { bullet: true, align: AlignmentType.JUSTIFIED, line: 360, after: 60 }));
+    case 'spacer': return [para([], { after: Math.round((b.h || 0) * TW) })];
+    case 'table': return [table(b, avail), para([], { after: 60 })];
+    case 'photos': return b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
+    case 'scan': {
+      const out = [para([run(b.title)], { after: 240, keepNext: true })];
+      if (b.missing) out.push(para([run('CUPS SCAN IMAGE MISSING - Pending Verification', { bold: true, color: '#C00000', size: 12 })], { align: AlignmentType.CENTER, before: 2400, after: 2400 }));
+      else out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(b.img, avail * 0.95, 560)] }));
+      return out;
+    }
+    case 'cover': return MOD ? modernCover(b, avail) : cover(b, avail);
+    case 'subheading': return [para([new TextRun({ text: b.text.toUpperCase(), font: FONT, size: 19, bold: true, color: hex(NAVY), characterSpacing: 12 })], { before: 200, after: 100, keepNext: true })];
+    case 'group': return b.blocks.flatMap((x) => blocks(x.t === 'table' ? { ...x, keep: true } : x, avail));
+    case 'pagebreak': return [new Paragraph({ children: [new PageBreak()] })];
+    case 'callout': return [new Table({ width: { size: Math.round(avail * TW), type: WidthType.DXA }, columnWidths: [Math.round(avail * TW)], rows: [new TableRow({ children: [new TableCell({
+      borders: { ...noBorders, left: { style: BorderStyle.SINGLE, size: 32, color: hex(b.color) } }, shading: shade(b.fill), margins: { top: 120, bottom: 120, left: 200, right: 200 },
+      children: [para([run(b.text, { bold: true, color: b.color })], { after: 0 })] })] })] }), para([], { after: 80 })];
+    case 'kpis': {
+      const n = b.items.length; const gap = 8; const cw = (avail - gap * (n - 1)) / n;
+      const cells = [];
+      b.items.forEach((k, i) => {
+        if (i) cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }));
+        cells.push(new TableCell({ borders: noBorders, shading: shade(k.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 40, right: 40 }, children: [
+          para([run(String(k.value), { size: 20, bold: true, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
+          para([run(k.label, { size: 7.5, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
+        ] }));
+      });
+      const widths = b.items.flatMap((_, i) => (i ? [gap, cw] : [cw])).map((x) => Math.round(x * TW));
+      return [new Table({ layout: TableLayoutType.FIXED, columnWidths: widths, width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ children: cells })] }), para([], { after: 120 })];
+    }
+    case 'bar': {
+      const total = Math.max(1, b.segments.reduce((a, x) => a + x.value, 0));
+      const segs = b.segments.filter((sg) => sg.value > 0);
+      const widths = segs.map((sg) => Math.max(1, Math.round((sg.value / total) * avail * TW)));
+      const out = [para([run('DISTRIBUTION OF RESULTS', { bold: true, size: 8, color: '#667085' })], { after: 60, keepNext: true })];
+      if (segs.length) out.push(new Table({ layout: TableLayoutType.FIXED, columnWidths: widths, width: { size: widths.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ height: { value: 12 * TW, rule: 'exact' }, children: segs.map((sg, i) => new TableCell({ borders: noBorders, shading: shade(sg.fill), width: { size: widths[i], type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })) })] }));
+      const legend = [];
+      b.segments.forEach((sg) => { legend.push(new TextRun({ text: '\u25A0 ', font: FONT, size: 20, color: hex(sg.fill === '#FFFFFF' ? '#BBBBBB' : sg.fill) })); legend.push(run(`${sg.label} (${sg.value})     `, { size: 8 })); });
+      out.push(para(legend, { before: 80, after: 160 }));
+      return out;
+    }
+    case 'banner': {
+      const gw = 150;
+      const pct = b.wl === null || b.wl === undefined ? null : Math.max(0, Math.min(100, b.wl));
+      const right = [];
+      if (pct === null) right.push(para([run(b.thk || '', { size: 9, color: '#333333' })], { align: AlignmentType.RIGHT, after: 0 }));
+      else {
+        right.push(para([run(`${b.wl}%`, { bold: true, size: 16, color: '#111111' }), run('  wall loss', { size: 8, color: '#111111' })], { align: AlignmentType.RIGHT, after: 40, line: 260 }));
+        const fw = Math.round((gw * pct) / 100);
+        const cols = [fw, gw - fw].filter((x) => x > 0).map((x) => Math.round(x * TW));
+        const gb = { style: BorderStyle.SINGLE, size: 4, color: '888888' };
+        right.push(new Table({ alignment: AlignmentType.RIGHT, layout: TableLayoutType.FIXED, columnWidths: cols, width: { size: cols.reduce((a, x) => a + x, 0), type: WidthType.DXA }, rows: [new TableRow({ height: { value: 7 * TW, rule: 'exact' }, children: cols.map((w, i) => new TableCell({ borders: { top: gb, bottom: gb, left: i === 0 ? gb : NONE, right: i === cols.length - 1 ? gb : NONE }, shading: shade(fw > 0 && i === 0 ? '#333333' : '#FFFFFF'), width: { size: w, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })) })] }));
+        right.push(para([run(b.thk || '', { size: 7.5, color: '#333333' })], { align: AlignmentType.RIGHT, after: 0, before: 40 }));
+      }
+      const lw = avail - gw - 30;
+      return [new Table({ layout: TableLayoutType.FIXED, columnWidths: [Math.round(lw * TW), Math.round((gw + 30) * TW)], width: { size: Math.round(avail * TW), type: WidthType.DXA }, rows: [new TableRow({ cantSplit: true, children: [
+        new TableCell({ borders: { ...noBorders, left: { style: BorderStyle.SINGLE, size: 40, color: hex(NAVY) } }, shading: shade(b.fill), verticalAlign: VerticalAlign.CENTER, margins: { top: 140, bottom: 140, left: 200, right: 80 }, width: { size: Math.round(lw * TW), type: WidthType.DXA }, children: [
+          para([run(b.title, { bold: true, size: 12, color: b.color })], { after: 40, line: 260 }),
+          para([run(b.sub || '', { size: 8.5, color: b.color })], { after: 0, line: 240 }),
+        ] }),
+        new TableCell({ borders: noBorders, shading: shade(b.fill), verticalAlign: VerticalAlign.CENTER, margins: { top: 140, bottom: 140, left: 80, right: 200 }, width: { size: Math.round((gw + 30) * TW), type: WidthType.DXA }, children: right }),
+      ] })] }), para([], { after: 60 })];
+    }
+    default: return [];
+  }
+}
+
+function modernCover(b, avail) {
+  const out = [];
+  const lc = (l, align) => new TableCell({ borders: noBorders, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children: l ? [img(l, 170, 70)] : [] })] });
+  out.push(new Table({ columnWidths: [avail / 2, avail / 2].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [lc(b.logos[0], AlignmentType.LEFT), lc(b.logos[1], AlignmentType.RIGHT)] })] }));
+  out.push(new Paragraph({ spacing: { before: 1200, after: 120 }, border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: hex(ACCENT), space: 6 } }, children: [run(b.modernTitle, { size: 30, bold: true, color: NAVY })] }));
+  out.push(para([run(b.modernSub, { size: 14, color: '#344054' })], { before: 200, after: 60 }));
+  out.push(para([run(b.info[1][1], { size: 12, bold: true, color: '#667085' })], { after: 600 }));
+  const cellOf = (children, width, o = {}) => new TableCell({ borders: mBorders, verticalAlign: VerticalAlign.CENTER, shading: shade(o.fill), width: { size: Math.round(width * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 100, right: 100 }, children });
+  const lab = (t, w) => cellOf([para([run(t, { bold: true, color: NAVY })], { after: 0, line: 260 })], w, { fill: '#EEF2F8' });
+  const iw = [avail * 0.3, avail * 0.7];
+  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: b.info.map(([k, v]) => new TableRow({ cantSplit: true, children: [lab(k, iw[0]), cellOf([para([run(v, { bold: k === 'Report No.' })], { after: 0, line: 260 })], iw[1])] })) }));
+  out.push(new Paragraph({ spacing: { before: 600, after: 120 }, keepNext: true, children: [new TextRun({ text: 'DOCUMENT APPROVAL', font: FONT, size: 18, bold: true, color: hex(NAVY), characterSpacing: 12 })] }));
+  const s = b.signers;
+  const w4 = [0.19, 0.27, 0.27, 0.27].map((x) => x * avail);
+  const head = (t, w) => cellOf([para(t ? [run(t, { bold: true, color: '#FFFFFF' })] : [], { align: AlignmentType.CENTER, after: 0 })], w, { fill: NAVY });
+  const val = (x, w, sign) => cellOf([new Paragraph({ alignment: AlignmentType.CENTER, children: sign ? (x.img ? [img(x.img, 90, 30)] : []) : [run(x || '')] })], w);
+  const row = (label, key, sign) => new TableRow({ cantSplit: true, height: { value: (sign ? 50 : 22) * TW, rule: 'atLeast' }, children: [lab(label, w4[0]), ...['prepared', 'reviewed', 'approved'].map((k, i) => val(sign ? s[k] : s[k][key], w4[i + 1], sign))] });
+  out.push(new Table({ columnWidths: w4.map((x) => Math.round(x * TW)), rows: [
+    new TableRow({ cantSplit: true, tableHeader: true, children: [head('', w4[0]), head('Prepared', w4[1]), head('Reviewed', w4[2]), head('Approved', w4[3])] }),
+    row('Name', 'name'), row('Position', 'position'), row('Date', 'date'), row('Sign', null, true),
+  ] }));
+  return out;
+}
+
+function cover(b, avail) {
+  const out = [];
+  for (const l of b.logos) out.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 360 }, children: l ? [img(l, 210, 85)] : [run('[logo]', { color: '#AAAAAA' })] }));
+  out.push(para([run(b.title.filter(Boolean).join(' '), { size: 22 })], { align: AlignmentType.CENTER, before: 200, after: 500 }));
+  b.subtitle.forEach((t, i) => out.push(para([run(t, { size: 13 })], { align: AlignmentType.CENTER, after: i === 3 ? 500 : 200 })));
+  out.push(para([run(b.reportNo, { size: 15 })], { align: AlignmentType.CENTER, after: 300 }));
+  out.push(para([run(b.dateLine, { size: 10.5 })], { align: AlignmentType.CENTER, after: 500 }));
+  const s = b.signers;
+  const sig = (x) => (x.img ? { image: x.img } : { text: '' });
+  const rows = [
+    [{ text: '' }, { text: 'Prepared', bold: true }, { text: 'Reviewed', bold: true }, { text: 'Approved', bold: true }],
+    [{ text: 'Name', bold: true }, { text: s.prepared.name }, { text: s.reviewed.name }, { text: s.approved.name }],
+    [{ text: 'Position', bold: true }, { text: s.prepared.position }, { text: s.reviewed.position }, { text: s.approved.position }],
+    [{ text: 'Date', bold: true }, { text: s.prepared.date }, { text: s.reviewed.date }, { text: s.approved.date }],
+    [{ text: 'Sign', bold: true }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+  ];
+  const widths = [0.22, 0.26, 0.26, 0.26].map((x) => Math.round(x * avail * TW));
+  out.push(new Table({
+    alignment: AlignmentType.CENTER, columnWidths: widths,
+    rows: rows.map((r, ri) => new TableRow({ cantSplit: true, height: { value: (ri === 4 ? 50 : 22) * TW, rule: 'atLeast' }, children: r.map((c, i) => new TableCell({ borders, verticalAlign: VerticalAlign.CENTER, margins: { top: 80, bottom: 80, left: 100, right: 100 }, width: { size: widths[i], type: WidthType.DXA }, children: [new Paragraph({ alignment: AlignmentType.CENTER, spacing: { before: 0, after: 0 }, children: c.image ? [img(c.image, 95, 34)] : [run(c.text, { bold: c.bold })] })] })) })),
+  }));
+  return out;
+}
+
+export async function renderDocx(model) {
+  MOD = model.template === 'modern';
+  const hasCover = model.sections[0]?.blocks[0]?.t === 'cover';
+  const sections = model.sections.map((sec, i) => {
+    const land = sec.orientation === 'landscape';
+    const pageW = land ? A4.h : A4.w;
+    const avail = pageW - M.l - M.r;
+    const isCover = hasCover && i === 0;
+    const top = isCover ? 60 : MOD ? 95 : model.type === 'FR' ? 100 : model.legend ? 170 : 105;
+    return {
+      properties: {
+        page: { size: { width: Math.round(A4.w * TW), height: Math.round(A4.h * TW), orientation: land ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT }, margin: { top: top * TW, bottom: M.b * TW, left: M.l * TW, right: M.r * TW, header: 25 * TW, footer: 20 * TW } },
+      },
+      headers: isCover ? { default: new Header({ children: [] }) } : { default: headerFor(model, pageW) },
+      footers: isCover ? { default: new Footer({ children: [] }) } : { default: footer(model) },
+      children: sec.blocks.flatMap((b) => blocks(b, avail)),
+    };
+  });
+  const doc = new Document({ creator: 'CUPS Inspection Report Studio', title: `${model.headerTitle} ${model.reportNo || ''}`, features: { updateFields: true }, styles: { default: { document: { run: { font: FONT, size: 20 } } } }, sections });
+  return Packer.toBlob(doc);
+}

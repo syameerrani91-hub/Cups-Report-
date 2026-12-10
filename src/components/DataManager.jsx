@@ -1,0 +1,144 @@
+import React, { useState } from 'react';
+import { Card, Badge, Text } from './ui.jsx';
+import { addPoint, recordClass, STATUSES, SURFACES, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
+import { calcWallLoss, classify, parsePercent, PENDING } from '../lib/calc.js';
+import { exportWorkbook, download } from '../lib/xlsxExport.js';
+
+export default function DataManager({ project: p, update, toast, setView }) {
+  const [tab, setTab] = useState(p.activeType === 'FR' && p.finalCreated ? 'final' : 'prelim');
+  const [q, setQ] = useState('');
+  const isFinal = tab === 'final';
+  const ds = isFinal ? p.final : p.prelim;
+
+  const setPt = (id, k, v) => update((d) => { const pt = d.points.find((x) => x.id === id); pt[k] = v; });
+  const setRec = (id, k, v) => update((d) => {
+    const store = isFinal ? d.final : d.prelim;
+    if (!store[id]) store[id] = isFinal ? emptyFinal() : emptyPrelim();
+    const r = store[id];
+    r[k] = v;
+    if (!r.manual.includes(k)) r.manual.push(k);
+    if (k === 'wallLoss' && isFinal) r.wallLossSource = 'manual';
+  });
+  const move = (i, dir) => update((d) => { const j = i + dir; if (j < 0 || j >= d.points.length) return; [d.points[i], d.points[j]] = [d.points[j], d.points[i]]; });
+  const del = (pt) => {
+    const nPh = p.photos.filter((x) => x.pointId === pt.id).length;
+    if (!window.confirm(`Delete record ${pt.lineNo} / ${pt.point} from BOTH preliminary and final datasets?${nPh ? `\n${nPh} assigned photo(s) will become unassigned.` : ''}`)) return;
+    update((d) => { d.points = d.points.filter((x) => x.id !== pt.id); delete d.prelim[pt.id]; delete d.final[pt.id]; d.photos.forEach((x) => { if (x.pointId === pt.id) x.pointId = null; }); });
+  };
+  const add = () => update((d) => { const last = d.points[d.points.length - 1]; addPoint(d, { lineNo: '', pipeSize: last?.pipeSize || '', deck: last?.deck || '', point: 'PS-1' }); });
+  const verifyAll = () => update((d) => { const s = isFinal ? d.final : d.prelim; vis.forEach((pt) => { if (s[pt.id]) s[pt.id].verified = true; }); });
+
+  const vis = p.points.filter((pt) => !q || `${pt.lineNo} ${pt.point} ${pt.deck}`.toLowerCase().includes(q.toLowerCase()));
+  const bandOpts = ['', ...p.criteria.bands.map((b) => b.label)];
+
+  return (
+    <div className="page wide">
+      <div className="page-head">
+        <div><h1>Inspection Data</h1><p className="muted">Preliminary and final results are kept as separate datasets. Pipe identification (Line No., size, deck, point) is shared.</p></div>
+        <div className="row gap">
+          <button className="btn" onClick={() => setView('upload')}>Bulk import from Excel / CSV</button>
+          <button className="btn" onClick={() => download(exportWorkbook(p), `${p.info.projectNo || 'CUPS'}_inspection_data.xlsx`)}>Export Excel</button>
+        </div>
+      </div>
+      <div className="row gap between">
+        <div className="tabs big">
+          <button className={!isFinal ? 'on' : ''} onClick={() => setTab('prelim')}>Preliminary dataset</button>
+          <button className={isFinal ? 'on' : ''} onClick={() => setTab('final')}>Final dataset {!p.finalCreated && <Badge>not created</Badge>}</button>
+        </div>
+        <div className="row gap">
+          <input className="search" placeholder="Filter by line / point / deck" value={q} onChange={(e) => setQ(e.target.value)} />
+          <button className="btn" onClick={verifyAll} disabled={isFinal && !p.finalCreated}>Mark visible as verified</button>
+          <button className="btn primary" onClick={add}>+ Add inspection point</button>
+        </div>
+      </div>
+
+      {isFinal && !p.finalCreated ? (
+        <Card>
+          <div className="empty">
+            The final dataset has not been created yet. It is created from the preliminary project data (identification, photos, project information) with <b>empty</b> final results.
+            <div className="mt"><button className="btn primary" onClick={() => { update((d) => createFinalFromPrelim(d)); toast('Final dataset created - enter nominal and remaining wall thickness'); }}>Create final dataset from preliminary</button></div>
+          </div>
+        </Card>
+      ) : (
+        <div className="data-wrap">
+          <table className="tbl data">
+            <thead>
+              <tr>
+                <th>No.</th><th>Line No.</th><th>Pipe Size</th><th>Deck Area</th><th>Insp. Point</th><th>Status</th>
+                {isFinal ? <><th>Nominal WT (mm)</th><th>Reference basis</th><th>Calculated WL</th></> : <><th>Measured Thk (mm)</th><th>Probe Used</th></>}
+                <th>Wall Loss (%)</th><th>Result text (if no %)</th><th>Classification</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
+              </tr>
+            </thead>
+            <tbody>
+              {vis.map((pt) => {
+                const i = p.points.indexOf(pt);
+                const r = ds[pt.id] || (isFinal ? emptyFinal() : emptyPrelim());
+                const cls = recordClass(r, p.criteria);
+                const wl = parsePercent(r.wallLoss);
+                const crit = wl !== null ? classify(wl, p.criteria) : null;
+                const calc = isFinal ? calcWallLoss(r) : null;
+                const calcMismatch = calc && calc.value !== null && wl !== null && Math.abs(calc.value - wl) > (p.criteria.calcTolerance ?? 2);
+                const restricted = r.status !== 'Completed';
+                return (
+                  <tr key={pt.id} className={`${restricted ? 'row-restricted' : ''} ${r.verified ? '' : 'row-unverified'}`}>
+                    <td className="nowrap">{i + 1}
+                      <div className="mv"><button className="btn tiny ghost" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost" onClick={() => move(i, 1)}>▼</button></div>
+                    </td>
+                    <td><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={pt.lineNo ? 'w-line' : 'w-line req'} /></td>
+                    <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="w-s" /></td>
+                    <td><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="w-m" /></td>
+                    <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={pt.point ? 'w-s' : 'w-s req'} /></td>
+                    <td><select value={r.status} onChange={(e) => setRec(pt.id, 'status', e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
+                    {isFinal ? (
+                      <>
+                        <td><Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={!r.nominalWT && !restricted ? 'w-s req' : 'w-s'} placeholder="mm" /><div className="muted tiny-t">Remaining:</div><Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className={!r.remainingWT && !restricted ? 'w-s req' : 'w-s'} placeholder="mm" /></td>
+                        <td>
+                          <select value={r.refBasis} onChange={(e) => setRec(pt.id, 'refBasis', e.target.value)}><option value="nominal">Nominal WT</option><option value="verified">Verified reference</option></select>
+                          {r.refBasis === 'verified' && <Text value={r.refWT} onChange={(v) => setRec(pt.id, 'refWT', v)} className="w-s" placeholder="ref mm" />}
+                        </td>
+                        <td className="nowrap">
+                          {calc.value !== null ? <b className={calcMismatch || calc.error ? 'err-text' : ''}>{calc.value.toFixed(1)}%</b> : <span className="muted">—</span>}
+                          {calc.error && <div className="err-text tiny-t">{calc.error}</div>}
+                          {calc.value !== null && !calc.error && wl === null && <div><button className="btn tiny" title="Copy calculated value into Wall Loss - you remain responsible for verifying it" onClick={() => update((d) => { const x = d.final[pt.id]; x.wallLoss = String(+calc.value.toFixed(1)); x.wallLossSource = 'calculated (accepted by user)'; if (!x.manual.includes('wallLoss')) x.manual.push('wallLoss'); })}>Use</button></div>}
+                          {calcMismatch && <div className="err-text tiny-t">≠ reported</div>}
+                        </td>
+                      </>
+                    ) : (
+                      <>
+                        <td><Text value={r.measuredThk} onChange={(v) => setRec(pt.id, 'measuredThk', v)} className={!r.measuredThk && !restricted ? 'w-s req' : 'w-s'} placeholder="mm" /></td>
+                        <td><Text value={r.probe} onChange={(v) => setRec(pt.id, 'probe', v)} className="w-m" /></td>
+                      </>
+                    )}
+                    <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-s" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}</td>
+                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="w-m" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} /></td>
+                    <td className="nowrap">
+                      {cls.label ? <ClassBadge label={cls.label} p={p} /> : wl !== null ? <Badge kind="red" title={cls.reason || crit?.reason}>{PENDING}</Badge> : <span className="muted">—</span>}
+                      {!restricted && wl !== null && (
+                        <select className="override" value={r.classOverride} title="Manual classification override (flagged in QC if it differs from criteria)" onChange={(e) => setRec(pt.id, 'classOverride', e.target.value)}>
+                          {bandOpts.map((b) => <option key={b} value={b}>{b ? `Set: ${b}` : 'Auto (criteria)'}</option>)}
+                        </select>
+                      )}
+                      {r.classReported && cls.label && r.classReported !== cls.label && <div><Badge kind="amber" title="Classification stated in the imported source data">source: {r.classReported}</Badge></div>}
+                    </td>
+                    <td><select value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="" />{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
+                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="w-m" /></td>
+                    <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => update((d) => { (isFinal ? d.final : d.prelim)[pt.id].verified = e.target.checked; })} title={r.source} /></td>
+                    <td><button className="btn tiny danger" onClick={() => del(pt)}>Delete</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {!vis.length && <div className="empty">No records. Add inspection points manually or import a spreadsheet in the Data Upload Centre.</div>}
+        </div>
+      )}
+      <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Values you type are marked as manual and are never overwritten by later imports. {isFinal && 'Calculated wall loss is shown for checking only - it is copied into the report value only when you press "Use".'}</p>
+    </div>
+  );
+}
+
+export function ClassBadge({ label, p }) {
+  const b = p.criteria.bands.find((x) => x.label === label);
+  if (!b) return <Badge kind={label === 'Restricted' ? 'red' : 'grey'}>{label}</Badge>;
+  return <span className="badge" style={{ background: b.fill, color: b.text, border: '1px solid #0002' }}>{label}</span>;
+}
