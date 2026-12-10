@@ -1,8 +1,8 @@
-import React, { useState } from 'react';
-import { newProject, demoProject, uid, stats } from '../lib/model.js';
+import React from 'react';
+import { stats } from '../lib/model.js';
+import { projectActions } from '../lib/projectActions.js';
 import { DEFAULT_CRITERIA } from '../lib/calc.js';
 import { accent } from '../lib/color.js';
-import { saveProject, deleteProject, exportProjectBackup, importProjectBackup, getBlob, putBlob, allBlobIds } from '../lib/db.js';
 import { download, templateWorkbook } from '../lib/xlsxExport.js';
 import { Card, FileButton } from './ui.jsx';
 
@@ -12,35 +12,7 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
   const drafts = projects.filter((p) => p.status === 'Draft').length;
   const pending = projects.filter((p) => p.status === 'Pending Review').length;
 
-  const create = async () => { const p = newProject(); await saveProject(p); await refresh(); open(p.id, 'project'); };
-  const demo = async () => { const p = demoProject(); await saveProject(p); await refresh(); toast('Reference project AM-P-25-043 loaded (data only - add logos and photos to complete).'); open(p.id, 'qc'); };
-  const remove = async (p) => {
-    if (!window.confirm(`Delete project ${p.info.projectNo || p.id} and all its uploaded files? This cannot be undone.`)) return;
-    await deleteProject(p); refresh(); toast('Project deleted');
-  };
-  const duplicate = async (p) => {
-    const c = structuredClone(p);
-    c.id = uid('prj'); c.info.projectNo = `${p.info.projectNo || 'Project'} (copy)`; c.createdAt = c.updatedAt = new Date().toISOString(); c.generated = [];
-    // blobs are immutable and shared by id; copy them so deleting one project never breaks the other
-    const map = {};
-    for (const id of allBlobIds(c)) { const b = await getBlob(id); if (b) { const nid = uid('blob'); await putBlob(nid, b); map[id] = nid; } }
-    const re = (id) => map[id] || id;
-    c.photos.forEach((x) => { x.blobId = re(x.blobId); }); c.files.forEach((x) => { x.blobId = re(x.blobId); });
-    c.logos.client = re(c.logos.client); c.logos.contractor = re(c.logos.contractor);
-    ['pr', 'fr'].forEach((t) => ['prepared', 'reviewed', 'approved'].forEach((r) => { c.info[t][r].signatureBlobId = re(c.info[t][r].signatureBlobId); }));
-    await saveProject(c); refresh(); toast('Project duplicated');
-  };
-  const backup = async (p) => { toast('Preparing backup…'); download(await exportProjectBackup(p), `${(p.info.projectNo || 'project').replace(/\W+/g, '_')}_backup.cupsproj.json`); };
-  const restore = async ([f]) => {
-    try { const p = await importProjectBackup(f); await refresh(); toast(`Project ${p.info.projectNo} restored`); } catch (e) { toast(e.message, 'error'); }
-  };
-
-  const PAGE = 8;
-  const [q, setQ] = useState('');
-  const [stF, setStF] = useState('');
-  const [page, setPage] = useState(0);
-  const filtered = projects.filter((p) => (!stF || p.status === stF) && (!q || `${p.info.projectNo} ${p.info.clientName} ${p.info.platform}`.toLowerCase().includes(q.toLowerCase())));
-  const shown = filtered.slice(page * PAGE, (page + 1) * PAGE);
+  const { create, demo, restore } = projectActions({ refresh, open, toast });
 
   // ---- aggregates for the overview ----
   const agg = { minor: 0, major: 0, severe: 0, restricted: 0, clean: 0, pending: 0, supports: 0, images: 0 };
@@ -119,18 +91,7 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
         </Card>
       </div>
 
-      <div className="section-head">
-        <h3>Projects</h3><span className="muted small">{projects.length} total</span>
-        {projects.length > 0 && (
-          <div className="row gap proj-filters">
-            <input className="search" placeholder="Search project no., client, platform…" value={q} onChange={(e) => { setQ(e.target.value); setPage(0); }} />
-            <select value={stF} onChange={(e) => { setStF(e.target.value); setPage(0); }}>
-              <option value="">All status</option>{['Draft', 'Pending Review', 'Approved', 'Issued'].map((x) => <option key={x}>{x}</option>)}
-            </select>
-          </div>
-        )}
-      </div>
-      {!projects.length ? (
+      {!projects.length && (
         <div className="card empty dash-empty">
           <div className="dash-empty-icon">📋</div>
           <b>No projects yet</b>
@@ -139,61 +100,6 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
             <button className="btn primary" onClick={create}>+ New project</button>
             <button className="btn" onClick={demo}>Load reference example</button>
           </div>
-        </div>
-      ) : (
-        <div className="card proj-list">
-          <table className="tbl proj-tbl">
-            <thead><tr><th>Project</th><th>Client / Platform</th><th>Inspection dates</th><th>Supports</th><th style={{ width: 170 }}>Results</th><th>Reports</th><th>Status</th><th>Updated</th><th /></tr></thead>
-            <tbody>
-              {shown.map((p) => {
-                const ds = p.finalCreated && Object.keys(p.final || {}).length ? 'final' : 'prelim';
-                const s = stats(p, ds);
-                const segs = [
-                  [s.inspected - s.minor - s.major - s.severe - s.unclassified, '#2E7D32'], [s.minor, col('Minor', '#D9E1F2')], [s.major, col('Major', '#FFF2CC')],
-                  [s.severe, col('Severe', '#FF6600')], [s.restricted + s.notInspected, '#B71C1C'], [s.total - s.inspected - s.restricted - s.notInspected + s.unclassified, '#D9DDE4'],
-                ];
-                const hasPR = (p.generated || []).some((g) => g.type === 'PR'), hasFR = (p.generated || []).some((g) => g.type === 'FR');
-                return (
-                  <tr key={p.id} onDoubleClick={() => open(p.id)}>
-                    <td><a className="proj-no" onClick={() => open(p.id)}>{p.info.projectNo || <i>Untitled</i>}</a></td>
-                    <td className="ellipsis" style={{ maxWidth: 260 }}>{p.info.clientName || <span className="muted">—</span>}<div className="muted tiny-t">{p.info.platform}</div></td>
-                    <td className="small nowrap">{p.info.startDate || '—'} → {p.info.endDate || '—'}</td>
-                    <td className="center">{s.total}</td>
-                    <td>
-                      <div className="sev-bar slim" title={`Minor ${s.minor} · Major ${s.major} · Severe ${s.severe} · Restricted ${s.restricted + s.notInspected} (${ds === 'final' ? 'final' : 'preliminary'} data)`}>
-                        {segs.filter(([v]) => v > 0).map(([v, c], i) => <span key={i} style={{ flex: v, background: c }} />)}
-                      </div>
-                      <div className="tiny-t muted">{s.minor} Mi · {s.major} Ma · <b style={{ color: s.severe ? '#C62828' : undefined }}>{s.severe} Se</b></div>
-                    </td>
-                    <td className="nowrap"><span className={`rep-chip ${hasPR ? 'on' : ''}`}>PR</span> <span className={`rep-chip ${hasFR ? 'on' : p.finalCreated ? 'half' : ''}`}>FR</span></td>
-                    <td><span className={`status-pill st-${(p.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`}>{p.status}</span></td>
-                    <td className="small nowrap muted">{new Date(p.updatedAt).toLocaleDateString()}</td>
-                    <td className="nowrap right">
-                      <button className="btn small primary" onClick={() => open(p.id)}>Open</button>{' '}
-                      <details className="more">
-                        <summary className="btn small">⋯</summary>
-                        <div className="more-menu">
-                          <button onClick={() => duplicate(p)}>Duplicate</button>
-                          <button onClick={() => backup(p)}>Backup</button>
-                          <button className="danger" onClick={() => remove(p)}>Delete</button>
-                        </div>
-                      </details>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {!filtered.length && <div className="empty">No project matches the search.</div>}
-          {filtered.length > PAGE && (
-            <div className="pager">
-              <span className="muted small">Showing {page * PAGE + 1}-{Math.min(filtered.length, (page + 1) * PAGE)} of {filtered.length}</span>
-              <div className="row gap">
-                <button className="btn small" disabled={page === 0} onClick={() => setPage(page - 1)}>◀ Prev</button>
-                <button className="btn small" disabled={(page + 1) * PAGE >= filtered.length} onClick={() => setPage(page + 1)}>Next ▶</button>
-              </div>
-            </div>
-          )}
         </div>
       )}
 

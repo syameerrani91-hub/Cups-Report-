@@ -11,6 +11,8 @@ import Comparison from './components/Comparison.jsx';
 import QCPanel from './components/QCPanel.jsx';
 import ReportStudio from './components/ReportStudio.jsx';
 import IsonicViewer from './components/IsonicViewer.jsx';
+import { projectActions } from './lib/projectActions.js';
+import { stats } from './lib/model.js';
 
 const NAV = [
   { key: 'project', label: 'Project Information', n: '1' },
@@ -71,6 +73,11 @@ export default function App() {
   const close = async () => { clearTimeout(timer.current); await persist(); setProject(null); latest.current = null; setView('dashboard'); refresh(); };
 
   const ctx = { project, update, toast, setView, refresh, open };
+  const acts = projectActions({ refresh, open, toast, beforeDelete: async (p) => { if (project && project.id === p.id) await close(); } });
+  const [pq, setPq] = useState('');
+  const [menu, setMenu] = useState(null);
+  const plist = projects.filter((x) => !pq || `${x.info.projectNo} ${x.info.clientName} ${x.info.platform}`.toLowerCase().includes(pq.toLowerCase()));
+  useEffect(() => { const h = () => setMenu(null); window.addEventListener('click', h); return () => window.removeEventListener('click', h); }, []);
   const qcPR = project ? runQC(project, 'PR') : null;
   const qcFR = project && project.finalCreated ? runQC(project, 'FR') : null;
 
@@ -84,21 +91,48 @@ export default function App() {
         <nav>
           <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
           <button className={`nav-item ${view === 'isonic' ? 'active' : ''}`} onClick={() => setView('isonic')}><span className="nav-n">〰</span>ISONIC Viewer</button>
-          {project && (
-            <>
-              <div className="nav-project" title={project.info.projectNo}>
-                <div className="np-label">Open project</div>
-                <div className="np-no">{project.info.projectNo || 'Untitled project'}</div>
-                <div className="np-sub">{project.info.platform} {project.info.clientName && `· ${project.info.clientName}`}</div>
-              </div>
-              {NAV.map((n) => (
-                <button key={n.key} className={`nav-item ${view === n.key ? 'active' : ''}`} onClick={() => setView(n.key)}>
-                  <span className="nav-n">{n.n}</span>{n.label}
-                  {n.key === 'qc' && qcPR && <span className={`nav-pill ${(qcFR || qcPR).errors ? 'err' : 'ok'}`}>{(qcFR || qcPR).errors || '✓'}</span>}
-                </button>
-              ))}
-            </>
-          )}
+          <div className="side-sec">
+            <span>Projects <span className="side-count">{projects.length}</span></span>
+            <button className="side-add" title="New project" onClick={acts.create}>+</button>
+          </div>
+          {projects.length > 4 && <input className="side-search" placeholder="Search projects…" value={pq} onChange={(e) => setPq(e.target.value)} />}
+          <div className="side-projects">
+            {!projects.length && <button className="side-empty" onClick={acts.create}>+ Create your first project</button>}
+            {plist.map((x) => {
+              const on = project && project.id === x.id;
+              const st = stats(x, x.finalCreated && Object.keys(x.final || {}).length ? 'final' : 'prelim');
+              return (
+                <div key={x.id} className={`side-proj ${on ? 'on' : ''}`}>
+                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' || view === 'isonic' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
+                    <span className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} />
+                    <div className="grow" style={{ minWidth: 0 }}>
+                      <div className="side-proj-no">{x.info.projectNo || 'Untitled project'}</div>
+                      <div className="side-proj-sub">{[x.info.platform, `${st.total} PS`, st.severe ? `${st.severe} severe` : ''].filter(Boolean).join(' · ')}</div>
+                    </div>
+                    <button className="side-more" onClick={(e) => { e.stopPropagation(); setMenu(menu === x.id ? null : x.id); }}>⋯</button>
+                  </div>
+                  {menu === x.id && (
+                    <div className="side-menu" onClick={(e) => e.stopPropagation()}>
+                      <button onClick={() => { setMenu(null); acts.duplicate(x); }}>Duplicate</button>
+                      <button onClick={() => { setMenu(null); acts.backup(x); }}>Backup</button>
+                      <button className="danger" onClick={() => { setMenu(null); acts.remove(x); }}>Delete</button>
+                    </div>
+                  )}
+                  {on && (
+                    <div className="side-steps">
+                      {NAV.map((n) => (
+                        <button key={n.key} className={`nav-item sub ${view === n.key ? 'active' : ''}`} onClick={() => setView(n.key)}>
+                          <span className="nav-n">{n.n}</span>{n.label}
+                          {n.key === 'qc' && qcPR && <span className={`nav-pill ${(qcFR || qcPR).errors ? 'err' : 'ok'}`}>{(qcFR || qcPR).errors || '✓'}</span>}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+            {projects.length > 0 && !plist.length && <div className="side-none">No match</div>}
+          </div>
         </nav>
         <div className="sidebar-foot">
           {project && <div className={`save save-${saveState}`}>{saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save error' : 'All changes saved locally'}</div>}
