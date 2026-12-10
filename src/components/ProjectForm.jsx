@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Field, Text, Select, Card, FileButton, Thumb, Badge } from './ui.jsx';
-import { PROJECT_STATUSES, uid } from '../lib/model.js';
+import { Field, Text, Select, Card, FileButton, Thumb, Badge, GridEditor } from './ui.jsx';
+import { PROJECT_STATUSES, uid, defaultEquipment } from '../lib/model.js';
 import { putBlob } from '../lib/db.js';
 import { DEFAULT_CRITERIA, describeBand } from '../lib/calc.js';
 
@@ -41,6 +41,10 @@ export default function ProjectForm({ project: p, update, toast }) {
           <Field label="Mobilisation Date"><Text type="date" value={p.info.mobilisationDate} onChange={setInfo('mobilisationDate')} /></Field>
           <Field label="Inspection Contractor"><Text value={p.info.contractor} onChange={setInfo('contractor')} /></Field>
         </div>
+      </Card>
+
+      <Card title="Equipment" actions={<span className="muted small">Printed under 6.0 Equipment. Add a row per probe if more than one was used. Blank cells print as "Pending Verification".</span>}>
+        <GridEditor value={p.equipmentList && p.equipmentList.length ? p.equipmentList : defaultEquipment()} onChange={(g) => update((d) => { d.equipmentList = g; })} minCols={4} />
       </Card>
 
       <Card title="Report details & sign-off" actions={

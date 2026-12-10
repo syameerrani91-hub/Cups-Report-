@@ -1,7 +1,7 @@
 // Builds a renderer-neutral report model from project data. Both the PDF and
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
-import { recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
+import { EQUIPMENT_HEAD, defaultEquipment, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
 import { accent as accentOf, tint } from './color.js';
@@ -9,8 +9,12 @@ import { accent as accentOf, tint } from './color.js';
 const RED = '#FF0000';
 const HEAD_FILL = '#D9D9D9';
 const pend = () => ({ text: PENDING, color: RED });
+// Restricted / not inspected rows: red in the Classic (Velosi) layout, neutral slate in Modern (user request).
+const resCol = (p) => ((p.options?.template || 'modern') === 'modern' ? '#475467' : RED);
 
 export async function buildReport(p, type) {
+  // Modern layout shows restricted supports in neutral grey, not red (user request); Classic keeps the client colours.
+  if ((p.options?.template || 'modern') === 'modern') p = { ...p, criteria: { ...p.criteria, restrictedFill: '#ECEEF3' } };
   const isFR = type === 'FR';
   const ri = isFR ? p.info.fr : p.info.pr;
   const hidden = new Set((isFR ? p.sections.fr.hidden : p.sections.pr.hidden) || []);
@@ -29,6 +33,7 @@ export async function buildReport(p, type) {
     template: modern ? 'modern' : 'classic',
     fileBase: (ri.reportNo || `${p.info.projectNo || 'CUPS'}-${type}`).replace(/[^\w.-]+/g, '_') + (ri.revision ? `_Rev${ri.revision}` : ''),
     reportNo: ri.reportNo,
+    revision: ri.revision || '',
     headerTitle: isFR ? 'Final Inspection Report' : R(tx.headerTitle),
     logos,
     legend: !isFR && !modern && !hidden.has('legend') ? legendTable(p) : null,
@@ -50,6 +55,7 @@ export async function buildReport(p, type) {
         dateLine: p.info.startDate && p.info.endDate ? `Inspection date: ${longDate(p.info.startDate)} - ${longDate(p.info.endDate)}` : `Inspection date: ${PENDING}`,
         signers,
         modernTitle: isFR ? 'Final Inspection Report' : 'Preliminary Inspection Report',
+        clientLogo: logos.client, contractorLogo: logos.contractor, clientName: p.info.clientName || '', contractorName: p.info.contractor || '', draft: qc.errors > 0 || (isFR && !approvalValid(p)),
         modernSub: `${p.info.technique || 'CUPS'} on ${String(p.info.scopeTitle || 'selected pipe supports').toLowerCase()}`,
         info: [
           ['Client', p.info.clientName || PENDING], ['Platform / Asset', p.info.platform || PENDING],
@@ -89,20 +95,23 @@ export async function buildReport(p, type) {
 
   const numbered = FR_SECTIONS.filter((s) => /^\d/.test(s.label) && !hidden.has(s.key));
   const num = {}; numbered.forEach((s, i) => { num[s.key] = `${i + 1}.0`; });
-  const title = (k) => FR_SECTIONS.find((s) => s.key === k).label.replace(/^\d+\.0\s*/, '').replace(' (per pipe support)', '');
+  const title = (k) => (modern && k === 'equipment' ? 'Equipment' : FR_SECTIONS.find((s) => s.key === k).label.replace(/^\d+\.0\s*/, '').replace(' (per pipe support)', '')); // Modern: equipment only, no acceptance criteria (user request)
 
   if (!hidden.has('toc')) {
     const rows = [];
-    numbered.forEach((s) => { rows.push([{ text: num[s.key] }, { text: '' }, { text: title(s.key) }, { pageRef: `sec_${s.key}` }]); rows.push([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]); });
+    if (modern) numbered.forEach((s) => rows.push([{ text: num[s.key], bold: true, color: '#13294B' }, { text: title(s.key), align: 'left' }, { pageRef: `sec_${s.key}` }]));
+    else numbered.forEach((s) => { rows.push([{ text: num[s.key] }, { text: '' }, { text: title(s.key) }, { pageRef: `sec_${s.key}` }]); rows.push([{ text: '' }, { text: '' }, { text: '' }, { text: '' }]); });
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: [
       { t: 'heading', text: 'TABLE OF CONTENTS', center: true, underline: true },
-      { t: 'table', widths: [0.6, 0.6, 3.3, 1.4], header: [[{ text: 'Section', bold: true, colSpan: 2 }, { text: '' }, { text: 'Description', bold: true }, { text: 'Page No', bold: true }]], body: rows, align: 'center', size: 10, rowHeight: 14 },
+      modern
+        ? { t: 'table', widths: [0.7, 4, 0.9], header: [[{ text: 'Section', bold: true }, { text: 'Description', bold: true, align: 'left' }, { text: 'Page', bold: true }]], body: rows, align: 'center', size: 10.5 }
+        : { t: 'table', widths: [0.6, 0.6, 3.3, 1.4], header: [[{ text: 'Section', bold: true, colSpan: 2 }, { text: '' }, { text: 'Description', bold: true }, { text: 'Page No', bold: true }]], body: rows, align: 'center', size: 10, rowHeight: 14 },
     ] });
   }
 
   const body = [];
   const H = (k) => body.push({ t: 'heading', text: `${num[k]}      ${title(k)}`, id: `sec_${k}`, toc: true });
-  if (!hidden.has('exec')) { H('exec'); paras(body, R(tx.exec)); if (modern) { body.push(...dashboard(p, 'final', true, false)); model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) }); } }
+  if (!hidden.has('exec')) { H('exec'); paras(body, R(tx.exec)); if (modern) { body.push(...dashboard(p, 'final', false, false)); /* legend moved next to the summary table (user request) */ model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) }); } }
   if (!hidden.has('intro')) { H('intro'); paras(body, R(tx.intro)); }
   if (!hidden.has('objective')) { H('objective'); paras(body, R(tx.objective)); }
   if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); }
@@ -111,21 +120,26 @@ export async function buildReport(p, type) {
 
   if (!hidden.has('equipment')) {
     H('equipment');
-    body.push({ t: 'table', widths: [1, 2.6], body: (tx.equipment || []).map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
+    const eq = (tx.equipment || []).filter(([a]) => !(modern && /evaluation software/i.test(a))); // Modern: equipment only (user request)
+    if (modern) body.push(equipmentTable(p, tx));
+    else body.push({ t: 'table', widths: [1, 2.6], body: eq.map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
     body.push({ t: 'spacer', h: 6 });
     body.push(gridTable('Piping calibration block', tx.calibration));
     body.push({ t: 'spacer', h: 6 });
     body.push(gridTable('Probe type - Reference dB', tx.probeRef, true));
     body.push({ t: 'spacer', h: 10 });
-    paras(body, (tx.acceptance || []).map(R).join('\n\n'));
-    body.push({ t: 'bullets', items: p.criteria.bands.map((b) => `${describeBand(b)}  :  ${b.label} Indication`), indent: 60 });
+    if (modern) body.push({ t: 'subheading', text: 'CUPS indication classification' }, classificationTable(p));
+    if (!modern) {
+      paras(body, (tx.acceptance || []).map(R).join('\n\n'));
+      body.push({ t: 'bullets', items: p.criteria.bands.map((b) => `${describeBand(b)}  :  ${b.label} Indication`), indent: 60 });
+    }
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
   }
 
   if (!hidden.has('summaryTable')) {
     H('summaryTable');
     body.push({ t: 'para', text: R(tx.summaryTitle), bold: true });
-    body.push(frSummaryTable(p));
+    body.push(modern ? frLedger(p) : frSummaryTable(p));
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
   }
 
@@ -135,6 +149,7 @@ export async function buildReport(p, type) {
     for (let i = 0; i < pts.length; i++) {
       const pt = pts[i];
       const rec = p.final[pt.id] || {};
+      if (modern) { model.sections.push({ orientation: 'portrait', header: 'fr', blocks: await modernSheet(p, pt, rec, i, pts.length, first ? { t: 'heading', text: `${num.details}      ${title('details')}`, id: 'sec_details', toc: true } : null), pointId: pt.id }); first = false; continue; }
       const blocks = [];
       if (first) { blocks.push({ t: 'heading', text: `${num.details}      ${title('details')}`, id: 'sec_details', toc: true }); first = false; }
       else blocks.push({ t: 'spacer', h: 24 });
@@ -187,6 +202,104 @@ export async function buildReport(p, type) {
   return model;
 }
 
+// Modern equipment register: Item | Brand | Model | Serial No. Blank cells are
+// Pending Verification. Empty CUPS-unit model/S/N fall back to the old
+// "Model – S/N 123" text from the Equipment grid (no values are invented).
+function equipmentTable(p, tx) {
+  const g = p.equipmentList && p.equipmentList.length > 1 ? p.equipmentList : defaultEquipment();
+  const old = ((tx.equipment || []).find(([a]) => /cups equipment/i.test(a)) || [])[1] || '';
+  const m = old.match(/^(.*?)\s*[–-]\s*S\/?N[:\s]*([\w-]+)/i);
+  const rows = g.slice(1).filter((r) => r.some((x) => String(x || '').trim())).map((r, i) => {
+    const c = [0, 1, 2, 3].map((j) => String(r[j] || '').trim());
+    if (/cups unit/i.test(c[0]) && m) { if (!c[2]) c[2] = m[1].trim(); if (!c[3]) c[3] = m[2]; }
+    return [{ text: c[0] || PENDING, bold: true, color: c[0] ? NAVY : RED }, ...c.slice(1).map((v) => (v ? { text: v } : pend()))];
+  });
+  return { t: 'table', style: 'ledger', widths: [1.1, 1.2, 1.4, 1.4], header: [EQUIPMENT_HEAD.map((x) => ({ text: x }))], body: rows, align: 'left', size: 9, fullWidth: true };
+}
+
+// Modern: tone (text colour + soft pill fill) per result category.
+function tone(p, k) {
+  if (k.key === 'band') { const b = bandFor(k.label, p.criteria); const fg = accentOf(b?.fill || '#555555'); return { fg, bg: tint(fg, 0.86), label: k.label }; }
+  if (k.key === 'none') return { fg: '#2E7D32', bg: '#E7F4EA', label: 'No significant' };
+  if (k.key === 'restricted') return { fg: '#475467', bg: '#EEF0F4', label: 'Restricted' };
+  if (k.key === 'notinsp') return { fg: '#475467', bg: '#EEF0F4', label: 'Not inspected' };
+  return { fg: '#C00000', bg: '#FDECEC', label: 'Pending Verification' };
+}
+const limits = (p) => p.criteria.bands.slice(0, -1).map((b) => b.max).filter((x) => Number.isFinite(+x));
+
+// Classification legend (Modern, Equipment section): pill, range with a 0-100% scale, meaning, action.
+function classificationTable(p) {
+  const none = tone(p, { key: 'none' });
+  const rows = [
+    [{ text: 'No significant', pill: none }, { text: 'No measurable loss', color: none.fg, bold: true }, { text: 'Noise or slight indication only' }, { text: 'Routine monitoring' }],
+    ...p.criteria.bands.map((b) => {
+      const t = tone(p, { key: 'band', label: b.label });
+      return [{ text: b.label, pill: t }, { text: `${describeBand(b)} wall loss`, bold: true, color: t.fg, bar: { from: b.min, to: b.max, color: t.fg } }, { text: b.meaning || fallback(b).meaning || '' }, { text: bandAction(b) }];
+    }),
+  ];
+  return { t: 'table', style: 'ledger', widths: [1, 1.15, 1.45, 2.1], header: [['Classification', 'Wall loss range', 'Meaning', 'Recommended action'].map((x) => ({ text: x }))], body: rows, align: 'left', size: 8.5, fullWidth: true };
+}
+
+// Modern inspection summary: one clean ledger row per pipe support.
+function frLedger(p) {
+  const marks = limits(p);
+  const noMm = (c) => (c.color === RED || !c.text ? c : { ...c, text: c.text.replace(/mm(\*?)$/, '$1') });
+  const body = orderedPoints(p, 'FR').map((pt, i) => {
+    const r = p.final[pt.id];
+    const k = classify2(p, r);
+    const t = tone(p, k);
+    const wl = r ? parsePercent(r.wallLoss) : null;
+    let wlc;
+    if (k.key === 'pending') wlc = pend();
+    else if (k.key === 'restricted' || k.key === 'notinsp') wlc = { text: '-', color: '#98A2B3' };
+    else if (wl !== null) wlc = { text: `${wl}%`, bold: true, size: 9.5, color: t.fg, bar: { from: 0, to: wl, color: t.fg, marks } };
+    else wlc = { text: 'Nil', color: '#98A2B3' };
+    let rem = '';
+    if (k.key === 'restricted' || k.key === 'notinsp') rem = r.remarks || r.resultText || (k.key === 'restricted' ? 'Restricted scan area' : 'Not inspected');
+    else if (r?.remarks && !detectClassText(r.remarks)) rem = r.remarks;
+    return [
+      { text: String(i + 1).padStart(2, '0'), color: '#98A2B3' },
+      pt.lineNo ? { text: pt.lineNo, bold: true, color: NAVY, sub: compactPS(pt.point) || PENDING } : { ...pend(), sub: compactPS(pt.point) },
+      { text: pt.pipeSize || '' },
+      { ...noMm(thkCell(r, 'nominal')), align: 'right' }, { ...noMm(thkCell(r, 'remaining')), align: 'right' },
+      { text: r?.surface || 'N/A' },
+      wlc,
+      k.key === 'pending' ? pend() : { text: t.label, pill: t, inset: 8 },
+      { text: rem, color: '#475467', size: 7.5 },
+    ];
+  });
+  const h = (text, align) => ({ text, align });
+  return { t: 'table', style: 'ledger', widths: [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.72, 1.12, 1.24], header: [[h('No'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h('Wall loss'), h('Classification'), h('Remarks')]], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
+}
+
+// Modern template: one compact sheet per pipe support - title, result
+// banner, data row, the three site photos side by side, then the ISONIC
+// scans side by side (Upstream | Downstream).
+async function modernSheet(p, pt, rec, i, n, heading) {
+  const blocks = [];
+  if (heading) blocks.push(heading);
+  blocks.push({ t: 'psTitle', no: i + 1, of: n, title: `${pt.lineNo || PENDING}  /  ${compactPS(pt.point)}`, sub: [pt.deck, pt.pipeSize ? `${pt.pipeSize} pipe` : ''].filter(Boolean).join('  ·  ') });
+  blocks.push(banner(p, pt, rec), { t: 'spacer', h: 6 }, detailTable(p, pt, rec), { t: 'spacer', h: 10 });
+  const photos = (cat) => p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const slot = async (cat, ph) => (ph ? { img: await reportImage(ph, 1400), caption: ph.caption || catLabel(cat) } : { missing: true, caption: catLabel(cat) });
+  const gen = photos('general'), bot = photos('bottom'), acc = photos('access'), add = photos('additional');
+  // Two columns: General View | Close View (bottom-side view used as the close view when no close-up was taken)
+  const close = acc[0] || bot[0];
+  const items = [await slot('general', gen[0]), { ...(await slot('access', close)), caption: close && close.caption && close.caption !== catLabel(close.category) ? close.caption : 'Close View' }];
+  // only these two are printed in the Modern sheet (user request); other photos stay in the project for Classic
+  const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
+  if (scans.length || rec.status === 'Completed') {
+    const its = [];
+    for (const sc of scans) its.push({ title: sc.caption && sc.caption !== 'CUPS Scan Image' ? sc.caption : `${pt.lineNo} (${compactPS(pt.point)})`, direction: sc.direction || '', img: await reportImage(sc, 1600) });
+    const rows = its.length ? chunk(its, 2).map((r) => ({ t: 'scanRow', items: r })) : [{ t: 'scanRow', items: [{ missing: true, title: `${pt.lineNo} (${compactPS(pt.point)})` }] }];
+    // keep the heading with the first row of scans
+    blocks.push({ t: 'group', blocks: [{ t: 'subheading', text: 'CUPS scan results' }, rows[0]] }, ...rows.slice(1));
+  }
+  // site photographs below the scans (user request)
+  blocks.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Site photographs' }, { t: 'photos', small: true, cols: 2, rows: chunk(items, 2) }] });
+  return blocks;
+}
+
 // ------------------------------------------------------------------
 const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
 const dirRank = (ph) => (ph.direction === 'upstream' ? 0 : ph.direction === 'downstream' ? 1 : 2);
@@ -194,7 +307,7 @@ const compactPS = (s) => String(s || '').replace(/^PS-?/i, 'PS');
 const psLong = (s) => { const m = String(s || '').match(/(\d+)/); return m ? `PIPE SUPPORT-${m[1]}` : s || PENDING; };
 function paras(arr, text) { String(text || '').split(/\n\s*\n/).filter((t) => t.trim()).forEach((t) => arr.push({ t: 'para', text: t.trim(), justify: true })); }
 function hdr(labels, opts = {}) { return labels.map((l) => ({ text: l, bold: true, fill: opts.fill === undefined ? HEAD_FILL : opts.fill })); }
-const mm = (v) => { const n = parseNum(v); return n === null ? null : `${n}mm`; };
+const mm = (v) => { const n = parseNum(v); return n === null ? null : `${n.toFixed(2)}mm`; }; // thickness readings always 2 d.p. (user request)
 
 function gridTable(label, grid, shadeEmpty = false) {
   if (!grid || !grid.length) return { t: 'spacer', h: 0 };
@@ -215,8 +328,8 @@ function legendTable(p) {
 
 function resultCell(p, rec, isFR) {
   if (!rec) return pend();
-  if (rec.status === 'Restricted') return { text: rec.resultText || (isFR ? 'CUPS restricted scan area' : 'Restricted scan area'), color: isFR ? RED : '#000', fill: isFR ? null : null };
-  if (rec.status === 'Not Inspected') return { text: rec.resultText || 'Not inspected', color: RED };
+  if (rec.status === 'Restricted') return { text: rec.resultText || (isFR ? 'CUPS restricted scan area' : 'Restricted scan area'), color: isFR ? resCol(p) : '#000' };
+  if (rec.status === 'Not Inspected') return { text: rec.resultText || 'Not inspected', color: resCol(p) };
   const wl = parsePercent(rec.wallLoss);
   const cls = recordClass(rec, p.criteria);
   if (wl === null) return rec.resultText ? { text: rec.resultText } : pend();
@@ -227,7 +340,7 @@ function resultCell(p, rec, isFR) {
 
 function remarksText(p, rec, isFR) {
   if (!rec) return pend();
-  if (rec.status !== 'Completed') return { text: rec.remarks || (rec.status === 'Restricted' ? 'Restricted scan area' : 'Not inspected'), color: RED };
+  if (rec.status !== 'Completed') return { text: rec.remarks || (rec.status === 'Restricted' ? 'Restricted scan area' : 'Not inspected'), color: resCol(p) };
   if (!isFR) return rec.remarks ? { text: rec.remarks } : { text: '' };
   const cls = recordClass(rec, p.criteria).label;
   const base = ['Minor', 'Major', 'Severe'].includes(cls) ? `${cls} Indication` : '';
@@ -248,7 +361,7 @@ function prTable(p) {
       r.probe ? { text: r.probe } : restricted ? { text: 'N/A' } : { text: '' },
       { text: pt.deck || '' }, pt.point ? { text: pt.point } : pend(),
       { text: r.surface || (restricted ? 'N/A' : '') },
-      resultCell(p, r, false), { ...remarksText(p, r, false), color: restricted ? RED : undefined },
+      resultCell(p, r, false), { ...remarksText(p, r, false), color: restricted ? resCol(p) : undefined },
     ];
   });
   return { t: 'table', widths: [0.45, 1.25, 0.8, 0.95, 0.95, 1, 0.9, 0.9, 1.6, 0.85], header, body, align: 'center', size: 8, rowHeight: 34, repeatHeader: true };
@@ -316,16 +429,18 @@ function dashboard(p, ds, withLegend, compact) {
     const c = classify2(p, r);
     if (c.key === 'band') cnt[c.label]++; else cnt[c.key]++;
     const rank = c.key === 'band' ? bands.findIndex((b) => b.label === c.label) : c.key === 'unclassified' ? 50 : c.key === 'restricted' || c.key === 'notinsp' ? -1 : -9;
-    const attention = (c.key === 'band' && rank > 0) || c.key === 'unclassified' || c.key === 'restricted' || c.key === 'notinsp';
+    const attention = (c.key === 'band' && rank > 0) || c.key === 'unclassified'; // restricted supports are not listed here (user request)
     if (attention) findings.push({ pt, r, c, rank, wl: parsePercent(r?.wallLoss) ?? -1 });
   }
   const restrictedFill = p.criteria.restrictedFill || '#FDE2E1';
+  const scope = Math.max(1, p.points.length);
   const kpis = [
-    { label: 'Pipe supports in scope', value: p.points.length, fill: NAVY, color: '#FFFFFF' },
-    { label: NONE.label, value: cnt.none, fill: NONE.fill, color: NONE.text },
-    ...bands.map((b) => ({ label: `${b.label} indication`, value: cnt[b.label], fill: b.fill, color: b.text || '#000000' })),
-    { label: 'Restricted / not inspected', value: cnt.restricted + cnt.notinsp, fill: restrictedFill, color: '#B71C1C' },
+    { label: 'Pipe supports in scope', value: p.points.length, fill: NAVY, color: '#FFFFFF', hero: true },
+    { label: NONE.label, value: cnt.none, fill: NONE.fill, color: NONE.text, accent: '#2E7D32' },
+    ...bands.map((b) => ({ label: `${b.label} indication`, value: cnt[b.label], fill: b.fill, color: b.text || '#000000', accent: accentOf(b.fill) })),
+    { label: 'Restricted / not inspected', value: cnt.restricted + cnt.notinsp, fill: restrictedFill, color: '#475467', accent: '#475467' },
   ];
+  kpis.forEach((k) => { if (!k.hero) k.pct = Math.round((k.value / scope) * 100); });
   const segments = [
     { label: NONE.label, value: cnt.none, fill: NONE.fill },
     ...bands.map((b) => ({ label: b.label, value: cnt[b.label], fill: b.fill })),
@@ -352,7 +467,7 @@ function dashboard(p, ds, withLegend, compact) {
       const band = f.c.key === 'band' ? bands.find((b) => b.label === f.c.label) : null;
       const chip = band ? { text: `${band.label}`, fill: band.fill, color: band.text, bold: true }
         : f.c.key === 'unclassified' ? { text: 'Pending classification', fill: '#FFE0B2', bold: true }
-        : { text: f.c.key === 'restricted' ? 'Restricted' : 'Not inspected', fill: restrictedFill, color: '#B71C1C', bold: true };
+        : { text: f.c.key === 'restricted' ? 'Restricted' : 'Not inspected', fill: restrictedFill, color: '#475467', bold: true };
       return [
         { text: String(i + 1) }, { text: `${f.pt.lineNo} / ${compactPS(f.pt.point)}`, bold: true, align: 'left' }, { text: f.pt.deck || '' },
         { text: f.wl >= 0 ? `${f.wl}%` : '—' }, chip,
@@ -373,7 +488,6 @@ function legendGroup(p, compact = false) {
   const cards = [
     { title: 'No significant indication', range: 'No measurable loss', meaning: 'Noise or slight indication only', action: 'Routine monitoring', fill: NONE.fill, accent: '#2E7D32', icon: '✓' },
     ...bands.map((b, i) => ({ title: `${b.label} indication`, range: `${describeBand(b)} wall loss`, meaning: bandMeaning(b), action: bandAction(b), fill: b.fill, accent: accentOf(b.fill), scale: [b.min, b.max], level: i + 1, levels: bands.length })),
-    { title: 'Restricted scan area', range: 'No CUPS result', meaning: 'Probe could not access the support', action: p.criteria.restrictedAction || DEFAULT_CRITERIA.restrictedAction, fill: restrictedFill, accent: '#B71C1C', icon: '!' },
   ];
   // Card background: a light tint; strong colours (e.g. Severe orange) get a lighter one.
   cards.forEach((c) => { c.bg = tint(c.fill, accentOf(c.fill) === String(c.fill).toUpperCase() ? 0.8 : 0.55); });
@@ -390,11 +504,11 @@ function banner(p, pt, rec) {
   const wl = parsePercent(rec?.wallLoss);
   const band = c.key === 'band' ? bandFor(c.label, p.criteria) : null;
   let title, fill, color, sub;
-  if (c.key === 'restricted' || c.key === 'notinsp') { title = c.key === 'restricted' ? 'RESTRICTED SCAN AREA' : 'NOT INSPECTED'; fill = p.criteria.restrictedFill || '#FDE2E1'; color = '#B71C1C'; sub = rec?.remarks || rec?.resultText || 'Probe access limited - no CUPS result'; }
+  if (c.key === 'restricted' || c.key === 'notinsp') { title = c.key === 'restricted' ? 'RESTRICTED SCAN AREA' : 'NOT INSPECTED'; fill = p.criteria.restrictedFill || '#FDE2E1'; color = '#475467'; sub = rec?.remarks || rec?.resultText || 'Probe access limited - no CUPS result'; }
   else if (band) { title = `${band.label.toUpperCase()} INDICATION`; fill = band.fill; color = band.text || '#000'; sub = bandAction(band); }
   else if (c.key === 'unclassified') { title = 'CLASSIFICATION PENDING'; fill = '#FFE0B2'; color = '#8A4B00'; sub = 'Wall loss falls outside the agreed criteria bands - confirm with client'; }
   else if (c.key === 'none') { title = 'NO SIGNIFICANT INDICATION'; fill = NONE.fill; color = NONE.text; sub = rec?.resultText || 'No wall degradation detected'; }
   else { title = 'RESULT PENDING VERIFICATION'; fill = '#EEEEEE'; color = '#C00000'; sub = ''; }
   const nom = parseNum(rec?.refBasis === 'verified' ? rec?.refWT : rec?.nominalWT), rem = parseNum(rec?.remainingWT);
-  return { t: 'banner', title, sub, fill, color, wl: wl, gaugeFill: band ? band.fill : fill, thk: nom !== null && rem !== null ? `${nom} mm → ${rem} mm` : '' };
+  return { t: 'banner', title, sub, fill, color, wl: wl, gaugeFill: band ? band.fill : fill, thk: nom !== null && rem !== null ? `Nominal ${nom.toFixed(2)} mm  ·  Remaining ${rem.toFixed(2)} mm` : '' };
 }

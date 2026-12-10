@@ -82,8 +82,9 @@ export function Thumb({ blobId, alt, className = 'thumb', onClick, children }) {
   );
 }
 
-export function FileButton({ accept, multiple, onFiles, children, className = 'btn' }) {
+export function FileButton({ accept, multiple, onFiles, children, className = 'btn', directory = false }) {
   const ref = useRef();
+  useEffect(() => { if (directory && ref.current) { ref.current.setAttribute('webkitdirectory', ''); ref.current.setAttribute('directory', ''); } }, [directory]);
   return (
     <>
       <button type="button" className={className} onClick={() => ref.current.click()}>{children}</button>

@@ -1,0 +1,60 @@
+// Turns the operator's ISONIC interpretations (one per .fmp file, e.g. the
+// upstream and downstream scan of a pipe support) into the preliminary
+// result for that pipe support. Rules:
+//   - nothing is calculated from the signal: wall loss is what the operator typed
+//   - a pipe support's wall loss is the highest value typed for its scans
+//   - a verified record is never changed
+//   - a field the user typed in the results table is kept (listed in `kept`)
+import { emptyPrelim } from './model.js';
+import { parsePercent } from './calc.js';
+
+const DIR = { upstream: 'Upstream', downstream: 'Downstream' };
+
+export function isonicResult(entries) {
+  const done = entries.filter((e) => e.interp);
+  if (!done.length) return null;
+  const st = done.map((e) => e.interp.status || 'Completed');
+  const status = st.includes('Completed') ? 'Completed' : st.every((s) => s === 'Not Inspected') ? 'Not Inspected' : 'Restricted';
+  const wls = done.filter((e) => (e.interp.status || 'Completed') === 'Completed').map((e) => parsePercent(e.interp.wallLoss)).filter((v) => v !== null);
+  const latest = [...done].sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')));
+  const thk = latest.map((e) => String(e.interp.measuredThk || '').trim()).find(Boolean) || '';
+  const labelled = done.filter((e) => String(e.interp.label || '').trim());
+  const resultText = labelled.map((e) => (labelled.length > 1 && DIR[e.direction] ? `${DIR[e.direction]}: ${e.interp.label.trim()}` : e.interp.label.trim())).join('; ');
+  const nominalWT = latest.map((e) => String(e.interp.nominalWT || '').trim()).find(Boolean) || '';
+  return { status, wallLoss: wls.length ? String(Math.max(...wls)) : '', measuredThk: thk, resultText, nominalWT };
+}
+
+// Mutates project d. Returns { skipped: 'verified' } or { kept: [field...] }.
+export function applyIsonicToPoint(d, pointId) {
+  const res = isonicResult((d.isonic || []).filter((e) => e.pointId === pointId));
+  if (!res) return { kept: [] };
+  if (!d.prelim[pointId]) d.prelim[pointId] = emptyPrelim();
+  const r = d.prelim[pointId];
+  if (r.verified) return { skipped: 'verified' };
+  const kept = [];
+  const { nominalWT, ...pr } = res;
+  applyNominal(d, pointId, nominalWT, kept);
+  for (const [k, v] of Object.entries(pr)) {
+    if ((r.manual || []).includes(k) && String(r[k] ?? '') !== String(v)) { kept.push(k); continue; }
+    if (k === 'measuredThk' && !v) continue; // never blank a thickness the operator did not re-enter
+    r[k] = v;
+  }
+  r.source = 'ISONIC Viewer';
+  return { kept };
+}
+
+// Nominal wall thickness typed in the viewer belongs to the FINAL dataset only
+// (never mixed with the preliminary measured thickness). Written when the final
+// record exists, is not verified, and the user did not type a nominal there.
+export function applyNominal(d, pointId, nominalWT, kept = []) {
+  const v = String(nominalWT || '').trim();
+  const f = d.final && d.final[pointId];
+  if (!v || !f || f.verified) return;
+  if ((f.manual || []).includes('nominalWT') && String(f.nominalWT ?? '') !== v) { kept.push('nominalWT'); return; }
+  f.nominalWT = v;
+}
+
+// Nominal thickness for a point from its saved ISONIC interpretations.
+export function isonicNominal(d, pointId) {
+  return isonicResult((d.isonic || []).filter((e) => e.pointId === pointId))?.nominalWT || '';
+}

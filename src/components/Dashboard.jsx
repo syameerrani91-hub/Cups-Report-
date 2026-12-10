@@ -6,7 +6,7 @@ import { accent } from '../lib/color.js';
 import { download, templateWorkbook } from '../lib/xlsxExport.js';
 import { Card, FileButton } from './ui.jsx';
 
-export default function Dashboard({ projects, refresh, open, toast, openViewer }) {
+export default function Dashboard({ projects, refresh, open, toast }) {
   const prGen = projects.filter((p) => (p.generated || []).some((g) => g.type === 'PR')).length;
   const frGen = projects.filter((p) => (p.generated || []).some((g) => g.type === 'FR')).length;
   const drafts = projects.filter((p) => p.status === 'Draft').length;
@@ -31,7 +31,7 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
     { label: 'Minor', value: agg.minor, color: col('Minor', '#D9E1F2') },
     { label: 'Major', value: agg.major, color: col('Major', '#FFF2CC') },
     { label: 'Severe', value: agg.severe, color: col('Severe', '#FF6600') },
-    { label: 'Restricted / not inspected', value: agg.restricted, color: '#B71C1C' },
+    { label: 'Restricted / not inspected', value: agg.restricted, color: '#7E6BB0' },
     { label: 'Pending', value: agg.pending, color: '#A7AFBD' },
   ];
   const pipeline = ['Draft', 'Pending Review', 'Approved', 'Issued'].map((st) => ({ st, n: projects.filter((p) => p.status === st).length }));
@@ -48,7 +48,6 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
           <p>Prepare Preliminary and Final CUPS inspection reports - from ISONIC scans to client-ready PDF and Word.</p>
           <div className="row gap wrap dash-hero-actions">
             <button className="btn hero-primary" onClick={create}>+ New project</button>
-            <button className="btn hero-ghost" onClick={openViewer}>〰 ISONIC Viewer</button>
             <button className="btn hero-ghost" onClick={demo}>Load reference example</button>
             <FileButton className="btn hero-ghost" accept=".json" onFiles={restore}>Restore backup</FileButton>
           </div>
@@ -95,9 +94,9 @@ export default function Dashboard({ projects, refresh, open, toast, openViewer }
       <div className="flow">
         {[
           ['Project Information', 'Report numbers, dates, sign-off, logos, criteria'],
-          ['Data Upload Centre', 'Excel / PDF / Word, photos and ISONIC scans'],
-          ['Inspection Data', 'Preliminary and Final kept separate'],
-          ['Photos & CUPS Scans', 'Auto-arranged per pipe support'],
+          ['ISONIC Interpretation', 'Open .fmp files, mark the indication, enter the result'],
+          ['Results Table', 'Filled from the interpretation - check and verify'],
+          ['Photos', 'Add site photographs; scan images are already placed'],
           ['PR → FR Comparison', 'Compare, verify and approve'],
           ['QC Validation', 'Clear errors before issue'],
           ['Preview & Export', 'PDF · Word · Excel'],

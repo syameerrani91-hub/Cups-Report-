@@ -16,12 +16,13 @@ import { stats } from './lib/model.js';
 
 const NAV = [
   { key: 'project', label: 'Project Information', n: '1' },
-  { key: 'upload', label: 'Data Upload Centre', n: '2' },
-  { key: 'data', label: 'Inspection Data', n: '3' },
+  { key: 'isonic', label: 'ISONIC Interpretation', n: '2' },
+  { key: 'data', label: 'Results Table', n: '3' },
   { key: 'photos', label: 'Photos & CUPS Scans', n: '4' },
   { key: 'compare', label: 'PR → FR Comparison', n: '5' },
   { key: 'qc', label: 'QC Validation', n: '6' },
   { key: 'report', label: 'Report Preview & Export', n: '7' },
+  { key: 'upload', label: 'Import Excel / PDF', n: '⇪' },
 ];
 
 export default function App() {
@@ -65,6 +66,8 @@ export default function App() {
     await persist();
     const p = await getProject(id);
     if (!p) return toast('Project not found', 'error');
+    // one-time: the Revision Status page is now off by default (it can be ticked back on in Report Preview > Sections)
+    if (!p.revisionPageOff) { p.sections = p.sections || {}; p.sections.fr = p.sections.fr || { hidden: [] }; if (!p.sections.fr.hidden.includes('revision')) p.sections.fr.hidden.push('revision'); p.revisionPageOff = true; await saveProject(p); }
     latest.current = p;
     setProject(p);
     setView(to);
@@ -80,6 +83,8 @@ export default function App() {
   useEffect(() => { const h = () => setMenu(null); window.addEventListener('click', h); return () => window.removeEventListener('click', h); }, []);
   const qcPR = project ? runQC(project, 'PR') : null;
   const qcFR = project && project.finalCreated ? runQC(project, 'FR') : null;
+  // Same report type the QC page opens on, so the pill and the page show the same numbers.
+  const qcNav = project ? (project.finalCreated && project.activeType === 'FR' ? { t: 'FR', r: qcFR } : { t: 'PR', r: qcPR }) : null;
 
   return (
     <div className="app">
@@ -90,7 +95,6 @@ export default function App() {
         </div>
         <nav>
           <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
-          <button className={`nav-item ${view === 'isonic' ? 'active' : ''}`} onClick={() => setView('isonic')}><span className="nav-n">〰</span>ISONIC Viewer</button>
           <div className="side-sec">
             <span>Projects <span className="side-count">{projects.length}</span></span>
             <button className="side-add" title="New project" onClick={acts.create}>+</button>
@@ -100,10 +104,11 @@ export default function App() {
             {!projects.length && <button className="side-empty" onClick={acts.create}>+ Create your first project</button>}
             {plist.map((x) => {
               const on = project && project.id === x.id;
-              const st = stats(x, x.finalCreated && Object.keys(x.final || {}).length ? 'final' : 'prelim');
+              const px = on ? project : x; // the open project is newer than the saved list
+              const st = stats(px, px.finalCreated && Object.keys(px.final || {}).length ? 'final' : 'prelim');
               return (
                 <div key={x.id} className={`side-proj ${on ? 'on' : ''}`}>
-                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' || view === 'isonic' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
+                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
                     <span className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} />
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div className="side-proj-no">{x.info.projectNo || 'Untitled project'}</div>
@@ -123,7 +128,7 @@ export default function App() {
                       {NAV.map((n) => (
                         <button key={n.key} className={`nav-item sub ${view === n.key ? 'active' : ''}`} onClick={() => setView(n.key)}>
                           <span className="nav-n">{n.n}</span>{n.label}
-                          {n.key === 'qc' && qcPR && <span className={`nav-pill ${(qcFR || qcPR).errors ? 'err' : 'ok'}`}>{(qcFR || qcPR).errors || '✓'}</span>}
+                          {n.key === 'qc' && qcNav && <QcPill t={qcNav.t} r={qcNav.r} />}
                         </button>
                       ))}
                     </div>
@@ -140,10 +145,10 @@ export default function App() {
         </div>
       </aside>
       <main className="main">
-        {view === 'isonic' ? (
-          <IsonicViewer project={project} update={update} toast={toast} />
+        {view === 'isonic' && project ? (
+          <IsonicViewer project={project} update={update} toast={toast} setView={setView} />
         ) : view === 'dashboard' || !project ? (
-          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} openViewer={() => setView('isonic')} />
+          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} />
         ) : (
           <>
             {view === 'project' && <ProjectForm {...ctx} />}
@@ -159,4 +164,10 @@ export default function App() {
       {toastNode}
     </div>
   );
+}
+
+function QcPill({ t, r }) {
+  const kind = r.errors ? 'err' : r.warnings ? 'warn' : 'ok';
+  const title = `${t === 'FR' ? 'Final' : 'Preliminary'} report: ${r.errors} error(s), ${r.warnings} warning(s)`;
+  return <span className={`nav-pill ${kind}`} title={title}>{r.errors ? `${r.errors} ✖` : r.warnings ? `${r.warnings} ▲` : '✓'}</span>;
 }

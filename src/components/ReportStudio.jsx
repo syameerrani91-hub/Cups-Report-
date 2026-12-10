@@ -109,7 +109,7 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
         <button className="btn primary" disabled={!!busy} onClick={() => exportAs('docx')}>⬇ {type} – Word (.docx)</button>
         <button className="btn" disabled={!!busy} onClick={() => exportAs('xlsx')}>⬇ Inspection data – Excel</button>
         <span className="sep" />
-        {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : <Badge kind="green">Ready to issue</Badge>)}
+        {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : meta.warnings ? <Badge kind="amber">Ready to issue – {meta.warnings} warning(s) to review</Badge> : <Badge kind="green">Ready to issue</Badge>)}
         {meta && <button className="btn small ghost" onClick={() => setView('qc')}>QC details →</button>}
         <span className="grow" />
         {busy && <span className="busy">{busy}</span>}
