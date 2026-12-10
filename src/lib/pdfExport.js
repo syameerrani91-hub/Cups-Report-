@@ -174,8 +174,40 @@ function block(b, avail, model, topMargin) {
       const width = t.table.widths.reduce((a, x) => a + x + 6.75, 0);
       return center(t, width, avail);
     }
+    case 'psTitle': return { stack: [
+      { columns: [
+        { width: 'auto', table: { body: [[{ text: String(b.no).padStart(2, '0'), bold: true, fontSize: 15, color: '#FFFFFF', fillColor: NAVY, margin: [7, 3, 7, 3] }]] }, layout: 'noBorders' },
+        { width: '*', stack: [{ text: b.title, bold: true, fontSize: 14, color: NAVY }, { text: b.sub || ' ', fontSize: 8.5, color: '#667085', margin: [0, 2, 0, 0] }], margin: [10, 0, 0, 0] },
+        { width: 'auto', text: `Pipe support ${b.no} of ${b.of}`, fontSize: 8, color: '#667085', margin: [0, 4, 0, 0] },
+      ] },
+    ], margin: [0, 0, 0, 10] };
+    case 'scanRow': {
+      const gap = 10, n = 2, cw = (avail - gap) / n;
+      const cell = (it) => {
+        const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
+        const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };
+        if (it.missing) return { stack: [head, { table: { widths: [cw - 8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 10 }, { text: 'Pending Verification', fontSize: 8, color: '#C00000', margin: [0, 4, 0, 0] }], alignment: 'center', margin: [0, 90, 0, 90], fillColor: '#FFF4F4' }]] }, layout: MLINE }] };
+        return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, fit: [cw - 16, 250], alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
+      };
+      const cols = b.items.map((it) => ({ width: cw, ...cell(it) }));
+      return { columns: cols, columnGap: gap, unbreakable: true, margin: [0, 0, 0, 8] };
+    }
     case 'photos': {
       const out = [];
+      if (b.small) {
+        const gap = 8;
+        for (const row of b.rows) {
+          const n = Math.max(3, row.length), cw = (avail - gap * (n - 1)) / n, h = n > 3 ? 92 : 120;
+          const cols = row.map((it) => ({ width: cw, stack: [
+            { table: { widths: [cw - 8], body: [[it.missing
+              ? { stack: [{ text: 'PHOTO MISSING', bold: true, color: '#C00000', fontSize: 9 }, { text: 'Pending Verification', color: '#C00000', fontSize: 7.5, margin: [0, 3, 0, 0] }], alignment: 'center', margin: [0, h / 2 - 12, 0, h / 2 - 12], fillColor: '#FFF4F4' }
+              : { image: it.img.dataUrl, fit: [cw - 14, h], alignment: 'center', margin: [0, 3, 0, 3] }]] }, layout: MLINE },
+            { text: it.caption, fontSize: 8, bold: true, color: NAVY, alignment: 'center', margin: [0, 4, 0, 0] },
+          ] }));
+          out.push({ columns: cols, columnGap: gap, unbreakable: true, margin: [0, 0, 0, 10] });
+        }
+        return { stack: out };
+      }
       for (const row of b.rows) {
         const two = row.length === 2;
         const cw = two ? avail * 0.48 : avail * 0.54;

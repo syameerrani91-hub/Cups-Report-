@@ -27,6 +27,43 @@ const lut = (pal) => Array.from({ length: 256 }, (_, i) => (PALETTES[pal] || ISO
 const fmtH = (raw, g = 1) => (raw >= 1023 ? '> 200%' : `${(toFSH(raw) * g).toFixed(1)}%`);
 const scanMm = (rec, s) => (rec.header.range > 0 ? ((s + 0.5) / rec.scans) * rec.header.range : null);
 const fmtL = (rec, s) => { const mm = scanMm(rec, s); return mm === null ? `A-scan ${s}` : `${mm.toFixed(1)} mm`; };
+// Distance ahead of the probe (along the A-scan / sound path). Needs the
+// A-scan range the operator reads off the ISONIC screen: the file's own
+// time-base calibration is not decoded yet, so nothing is assumed.
+const rangeOf = (v) => { const n = parseFloat(String(v || '').replace(',', '.')); return Number.isFinite(n) && n > 0 ? n : null; };
+const aheadMm = (rec, k, range) => (range ? ((k + 0.5) / rec.samples) * range : null);
+const fmtA = (rec, k, range) => { const mm = aheadMm(rec, k, range); return mm === null ? `sample ${k}` : `${mm.toFixed(1)} mm`; };
+// Two-point measurement: along the scan (left-right) and ahead (forward).
+export function measure(rec, a, b, range) {
+  const dl = scanMm(rec, b.s) !== null ? Math.abs(scanMm(rec, b.s) - scanMm(rec, a.s)) : null;
+  const da = range ? Math.abs(aheadMm(rec, b.k, range) - aheadMm(rec, a.k, range)) : null;
+  return { along: dl, ahead: da, direct: dl !== null && da !== null ? Math.hypot(dl, da) : null, dScans: Math.abs(b.s - a.s), dSamples: Math.abs(b.k - a.k) };
+}
+const fmtMeas = (m) => [
+  `Left-right ${m.along !== null ? `${m.along.toFixed(1)} mm` : `${m.dScans} A-scans`}`,
+  `Ahead ${m.ahead !== null ? `${m.ahead.toFixed(1)} mm` : `${m.dSamples} samples`}`,
+  m.direct !== null ? `Direct ${m.direct.toFixed(1)} mm` : '',
+].filter(Boolean).join('  ·  ');
+function drawMeasure(ctx, rec, meas, x, y, w, h, range, scale = 1) {
+  if (!meas || !meas.a) return;
+  const [ax, ay] = bxy(rec, meas.a.s, meas.a.k, x, y, w, h);
+  ctx.save(); ctx.lineWidth = 2 * scale;
+  if (meas.b) {
+    const [bx2, by2] = bxy(rec, meas.b.s, meas.b.k, x, y, w, h);
+    ctx.setLineDash([6 * scale, 4 * scale]); ctx.strokeStyle = '#000';
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx2, ay); ctx.lineTo(bx2, by2); ctx.stroke();
+    ctx.setLineDash([]); ctx.strokeStyle = '#0B5FFF'; ctx.lineWidth = 2.5 * scale;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx2, by2); ctx.stroke();
+    const m = measure(rec, meas.a, meas.b, range);
+    ctx.font = `bold ${12 * scale}px Arial`; ctx.textBaseline = 'middle';
+    const tag = (t, tx, ty) => { const tw = ctx.measureText(t).width + 10 * scale; ctx.fillStyle = '#ffffffee'; ctx.fillRect(tx - tw / 2, ty - 9 * scale, tw, 18 * scale); ctx.fillStyle = '#0B2A6B'; ctx.textAlign = 'center'; ctx.fillText(t, tx, ty); };
+    tag(m.along !== null ? `↔ ${m.along.toFixed(1)} mm` : `↔ ${m.dScans}`, (ax + bx2) / 2, ay + (by2 > ay ? -12 : 12) * scale);
+    tag(m.ahead !== null ? `↕ ${m.ahead.toFixed(1)} mm` : `↕ ${m.dSamples} smp`, bx2 + (bx2 > ax ? 40 : -40) * scale, (ay + by2) / 2);
+    ctx.fillStyle = '#0B5FFF'; ctx.beginPath(); ctx.arc(bx2, by2, 4 * scale, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = '#0B5FFF'; ctx.beginPath(); ctx.arc(ax, ay, 4 * scale, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
 
 // Strongest sample within +-win of k in A-scan s (snaps a click onto the echo).
 function snap(rec, s, k, win = 8) {
@@ -111,6 +148,11 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.textAlign = 'right'; ctx.fillText(rec.header.range > 0 ? 'mm' : 'A-scan', bx + bw, by + bh + 34);
   ctx.save(); ctx.translate(bx - 40, by + bh); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText('0', 0, 0); ctx.textAlign = 'right'; ctx.fillText(`${rec.samples} (sample)`, bh, 0); ctx.restore();
+  if (opts.meas && opts.meas.b) {
+    drawMeasure(ctx, rec, opts.meas, bx, by, bw, bh, opts.range, 2);
+    ctx.fillStyle = '#0B2A6B'; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    ctx.fillText(`Measured: ${fmtMeas(measure(rec, opts.meas.a, opts.meas.b, opts.range))}`, bx, by + bh + 70);
+  }
   if (mark) {
     const [cx] = bxy(rec, mark.s, 0, bx, by, bw, bh);
     ctx.strokeStyle = '#1A2AA8'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(cx, by); ctx.lineTo(cx, by + bh); ctx.stroke();
@@ -124,6 +166,7 @@ function renderSnapshot(rec, mark, label, opts) {
   const raw = value(rec, s, k), dv = dbVsCurve(raw, rec.curve[k]);
   ctx.font = font(26, true); ctx.textAlign = 'left';
   ctx.fillText(`H = ${fmtH(raw)}`, ax, ay + ah + 44);
+  if (opts.range) ctx.fillText(`Ahead = ${fmtA(rec, k, opts.range)}`, ax, ay + ah + 80);
   ctx.fillText(`ΔVC = ${dv === null ? '-' : `${dv.toFixed(1)} dB`}`, ax + aw * 0.55, ay + ah + 44);
   ctx.font = font(18); ctx.fillStyle = '#555';
   ctx.fillText(`${rec.fileName}  ·  ${rec.date}  ·  ${rec.operator}`, 110, H - 24);
@@ -160,12 +203,17 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const [drag, setDrag] = useState(false);
   const [preview, setPreview] = useState('');
   const [form, setForm] = useState(blankInterp());
+  const [tool, setTool] = useState('mark'); // 'mark' | 'measure'
+  const [meas, setMeas] = useState(null); // {a:{s,k}, b:{s,k}|null}
+  const [rangeTxt, setRangeTxt] = useState(project?.isonicRange || '');
+  const range = rangeOf(rangeTxt);
+  const setRange = (v) => { setRangeTxt(v); if (project) update((d) => { d.isonicRange = v; }); };
   const [saving, setSaving] = useState(false);
   const entries = project?.isonic || [];
   const entryOf = (r) => (r && r.entryId ? entries.find((x) => x.id === r.entryId) : null);
   const bRef = useRef(); const aRef = useRef();
   const rec = recs[sel];
-  const opts = { gainDb, pal, fullScale, showCurve };
+  const opts = { gainDb, pal, fullScale, showCurve, meas, range };
 
   const guessPoint = (r) => {
     if (!project) return '';
@@ -178,10 +226,10 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     setSel(i); setHover(null);
     if (it) {
       setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
-      setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || '');
+      setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
       setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
-      setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel('');
+      setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
       setForm({ ...blankInterp(), pointId: guessPoint(r) });
     }
   };
@@ -245,11 +293,12 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = '#FFFF00'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.stroke();
     }
+    drawMeasure(ctx, rec, meas, 0, 0, w, h, range);
     if (hover) {
       const [, hy] = bxy(rec, 0, hover.k, 0, 0, w, h);
       ctx.strokeStyle = '#00000055'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(w, hy); ctx.stroke(); ctx.setLineDash([]);
     }
-  }, [rec, scan, mark, gainDb, pal, fullScale, hover]); // eslint-disable-line
+  }, [rec, scan, mark, gainDb, pal, fullScale, hover, meas, range]); // eslint-disable-line
 
   useEffect(() => {
     if (!rec || !aRef.current) return;
@@ -267,7 +316,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (!rec) return undefined;
     const t = setTimeout(() => setPreview(renderSnapshot(rec, mark, label, opts).toDataURL('image/png')), 250);
     return () => clearTimeout(t);
-  }, [rec, mark, label, gainDb, pal, fullScale, showCurve]); // eslint-disable-line
+  }, [rec, mark, label, gainDb, pal, fullScale, showCurve, meas, range]); // eslint-disable-line
 
   const posB = (e) => {
     const r = bRef.current.getBoundingClientRect();
@@ -276,19 +325,23 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     return [s, k];
   };
   const posA = (e) => { const r = aRef.current.getBoundingClientRect(); return Math.max(0, Math.min(rec.samples - 1, Math.floor(((e.clientX - r.left) / r.width) * rec.samples))); };
-  const clickB = (e) => { const [s, k] = posB(e); setScan(s); setMark({ s, k: snap(rec, s, k) }); };
+  const clickB = (e) => {
+    const [s, k] = posB(e);
+    if (tool === 'measure') { setMeas((m) => (!m || m.b ? { a: { s, k }, b: null } : { ...m, b: { s, k } })); return; }
+    setScan(s); setMark({ s, k: snap(rec, s, k) });
+  };
   const clickA = (e) => { setMark({ s: scan, k: snap(rec, scan, posA(e), 4) }); };
 
   const readout = rec && hover ? (() => {
     const v = value(rec, hover.s, hover.k); const db = dbVsCurve(v, rec.curve[hover.k]);
-    return `L = ${fmtL(rec, hover.s)} · sample ${hover.k} · H = ${fmtH(v)}${db !== null ? ` · ΔVC = ${db.toFixed(1)} dB` : ''}`;
+    return `L = ${fmtL(rec, hover.s)} · ahead ${fmtA(rec, hover.k, range)} · H = ${fmtH(v)}${db !== null ? ` · ΔVC = ${db.toFixed(1)} dB` : ''}`;
   })() : 'Click the indication on the B-scan (or on the A-scan) to mark it. Hover to read values.';
 
   const markInfo = useMemo(() => {
     if (!rec || !mark) return null;
     const raw = value(rec, mark.s, mark.k);
-    return { L: fmtL(rec, mark.s), H: fmtH(raw), dvc: dbVsCurve(raw, rec.curve[mark.k]), k: mark.k };
-  }, [rec, mark]);
+    return { L: fmtL(rec, mark.s), A: fmtA(rec, mark.k, range), H: fmtH(raw), dvc: dbVsCurve(raw, rec.curve[mark.k]), k: mark.k };
+  }, [rec, mark, range]);
 
   const fileBase = (r) => r.fileName.replace(/\.+fmp$/i, '').replace(/\.+$/, '');
   const snapshotBlob = () => new Promise((res) => renderSnapshot(rec, mark, label, opts).toBlob(res, 'image/png'));
@@ -326,7 +379,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, gainDb, fullScale, pal };
+      const interp = { status: form.status, measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && meas.b ? meas : null, gainDb, fullScale, pal };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
@@ -388,7 +441,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
             <div className="iso-meta">
               <Meta k="Line" v={rec.line || '—'} /><Meta k="Pipe support" v={rec.ps || '—'} /><Meta k="Direction" v={dirLabel(rec.direction) || '—'} />
               <Meta k="Date" v={rec.date || '—'} /><Meta k="Operator" v={rec.operator || '—'} /><Meta k="Scan length" v={rec.header.range > 0 ? `${rec.header.range} mm` : '—'} />
-              <Meta k="Marked indication" v={markInfo ? `H = ${markInfo.H}` : 'Click the B-scan'} sub={markInfo ? `L = ${markInfo.L} · ΔVC = ${markInfo.dvc === null ? '-' : `${markInfo.dvc.toFixed(1)} dB`}` : 'to mark the indication'} hl />
+              <Meta k="Marked indication" v={markInfo ? `H = ${markInfo.H}` : 'Click the B-scan'} sub={markInfo ? `L = ${markInfo.L} · ahead ${markInfo.A} · ΔVC = ${markInfo.dvc === null ? '-' : `${markInfo.dvc.toFixed(1)} dB`}` : 'to mark the indication'} hl />
             </div>
 
             <div className="iso-tools">
@@ -396,13 +449,23 @@ export default function IsonicViewer({ project, update, toast, setView }) {
               <label>Colour full scale <b>{fullScale}% FSH</b><input type="range" min={5} max={100} step={5} value={fullScale} onChange={(e) => setFull(+e.target.value)} /></label>
               <label>Palette<select value={pal} onChange={(e) => setPal(e.target.value)}><option value="isonic">ISONIC</option><option value="jet">Rainbow</option><option value="grey">Greyscale</option></select></label>
               <label className="chk"><input type="checkbox" checked={showCurve} onChange={(e) => setShowCurve(e.target.checked)} />Reference curve</label>
+              <label title="Read the A-scan range off the ISONIC screen (the distance covered by the A-scan). Used for the 'ahead' distances.">A-scan range (mm)<input className="iso-range" value={rangeTxt} onChange={(e) => setRange(e.target.value)} placeholder="from ISONIC screen" /></label>
+            </div>
+            <div className="iso-toolbar">
+              <div className="tabs">
+                <button className={tool === 'mark' ? 'on' : ''} onClick={() => setTool('mark')}>◎ Mark indication</button>
+                <button className={tool === 'measure' ? 'on' : ''} onClick={() => { setTool('measure'); setMeas(null); }}>📏 Measure distance</button>
+              </div>
+              {tool === 'measure' && <span className="small">{!meas ? 'Click the first point on the B-scan' : !meas.b ? 'Click the second point' : <><b>{fmtMeas(measure(rec, meas.a, meas.b, range))}</b> <span className="muted">· click again to start a new measurement</span></>}</span>}
+              {tool === 'measure' && !range && <span className="badge badge-amber">Enter the A-scan range to get "ahead" in mm</span>}
+              {meas && <button className="btn small ghost" onClick={() => setMeas(null)}>Clear measurement</button>}
             </div>
 
             <div className="iso-two">
               <div>
                 <Card title={<span>B-scan <span className="muted small">click the indication</span></span>} className="iso-card">
                   <div className="iso-plot">
-                    <div className="iso-y"><span>{rec.samples}</span><span>{rec.samples / 2}</span><span>0</span></div>
+                    <div className="iso-y">{range ? <><span>{range} mm</span><span>{Math.round(range / 2)}</span><span>0</span></> : <><span>{rec.samples}</span><span>{rec.samples / 2}</span><span>0</span></>}</div>
                     <canvas ref={bRef} className="iso-b" onMouseMove={(e) => { const [s, k] = posB(e); setHover({ s, k }); }} onClick={clickB} onMouseLeave={() => setHover(null)} />
                   </div>
                   <div className="iso-x"><span>0</span><span>{rec.header.range > 0 ? `${Math.round(rec.header.range / 2)}` : Math.round(rec.scans / 2)}</span><span>{rec.header.range > 0 ? `${rec.header.range} mm` : rec.scans}</span></div>
@@ -453,7 +516,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 </Card>
               </div>
             </div>
-            <p className="muted tiny-t">H in %FSH = recorded value × 100 / 511 (ISONIC scaling; 1023 shows as "&gt; 200%"). ΔVC = dB relative to the reference curve stored in the file. Display gain and colour scale change the picture only; H and ΔVC are always the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
+            <p className="muted tiny-t">H in %FSH = recorded value × 100 / 511 (ISONIC scaling; 1023 shows as "&gt; 200%"). ΔVC = dB relative to the reference curve stored in the file. Left-right distance uses the scan length from the file header; "ahead" (forward, along the A-scan) uses the A-scan range you enter, scaled over the 400 samples. Display gain and colour scale change the picture only; H and ΔVC are always the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
           </div>
         </div>
       )}

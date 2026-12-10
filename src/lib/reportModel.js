@@ -135,6 +135,7 @@ export async function buildReport(p, type) {
     for (let i = 0; i < pts.length; i++) {
       const pt = pts[i];
       const rec = p.final[pt.id] || {};
+      if (modern) { model.sections.push({ orientation: 'portrait', header: 'fr', blocks: await modernSheet(p, pt, rec, i, pts.length, first ? { t: 'heading', text: `${num.details}      ${title('details')}`, id: 'sec_details', toc: true } : null), pointId: pt.id }); first = false; continue; }
       const blocks = [];
       if (first) { blocks.push({ t: 'heading', text: `${num.details}      ${title('details')}`, id: 'sec_details', toc: true }); first = false; }
       else blocks.push({ t: 'spacer', h: 24 });
@@ -185,6 +186,31 @@ export async function buildReport(p, type) {
     }
   }
   return model;
+}
+
+// Modern template: one compact sheet per pipe support - title, result
+// banner, data row, the three site photos side by side, then the ISONIC
+// scans side by side (Upstream | Downstream).
+async function modernSheet(p, pt, rec, i, n, heading) {
+  const blocks = [];
+  if (heading) blocks.push(heading);
+  blocks.push({ t: 'psTitle', no: i + 1, of: n, title: `${pt.lineNo || PENDING}  /  ${compactPS(pt.point)}`, sub: [pt.deck, pt.pipeSize ? `${pt.pipeSize} pipe` : ''].filter(Boolean).join('  ·  ') });
+  blocks.push(banner(p, pt, rec), { t: 'spacer', h: 6 }, detailTable(p, pt, rec), { t: 'spacer', h: 10 });
+  const photos = (cat) => p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const slot = async (cat, ph) => (ph ? { img: await reportImage(ph, 1400), caption: ph.caption || catLabel(cat) } : { missing: true, caption: catLabel(cat) });
+  const gen = photos('general'), bot = photos('bottom'), acc = photos('access'), add = photos('additional');
+  const items = [await slot('general', gen[0]), await slot('bottom', bot[0]), await slot('access', acc[0])];
+  for (const ph of [...gen.slice(1), ...bot.slice(1), ...acc.slice(1), ...add]) items.push(await slot(ph.category, ph));
+  blocks.push({ t: 'subheading', text: 'Site photographs' }, { t: 'photos', small: true, rows: chunk(items, items.length === 4 ? 4 : 3) });
+  const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
+  if (scans.length || rec.status === 'Completed') {
+    const its = [];
+    for (const sc of scans) its.push({ title: sc.caption && sc.caption !== 'CUPS Scan Image' ? sc.caption : `${pt.lineNo} (${compactPS(pt.point)})`, direction: sc.direction || '', img: await reportImage(sc, 1600) });
+    const rows = its.length ? chunk(its, 2).map((r) => ({ t: 'scanRow', items: r })) : [{ t: 'scanRow', items: [{ missing: true, title: `${pt.lineNo} (${compactPS(pt.point)})` }] }];
+    // keep the heading with the first row of scans
+    blocks.push({ t: 'group', blocks: [{ t: 'subheading', text: 'CUPS scan results' }, rows[0]] }, ...rows.slice(1));
+  }
+  return blocks;
 }
 
 // ------------------------------------------------------------------
@@ -396,5 +422,5 @@ function banner(p, pt, rec) {
   else if (c.key === 'none') { title = 'NO SIGNIFICANT INDICATION'; fill = NONE.fill; color = NONE.text; sub = rec?.resultText || 'No wall degradation detected'; }
   else { title = 'RESULT PENDING VERIFICATION'; fill = '#EEEEEE'; color = '#C00000'; sub = ''; }
   const nom = parseNum(rec?.refBasis === 'verified' ? rec?.refWT : rec?.nominalWT), rem = parseNum(rec?.remainingWT);
-  return { t: 'banner', title, sub, fill, color, wl: wl, gaugeFill: band ? band.fill : fill, thk: nom !== null && rem !== null ? `${nom} mm → ${rem} mm` : '' };
+  return { t: 'banner', title, sub, fill, color, wl: wl, gaugeFill: band ? band.fill : fill, thk: nom !== null && rem !== null ? `Nominal ${nom} mm  ·  Remaining ${rem} mm` : '' };
 }

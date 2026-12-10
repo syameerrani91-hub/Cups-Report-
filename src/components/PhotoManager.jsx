@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Thumb, FileButton, Modal, useBlobUrl } from './ui.jsx';
 import { PHOTO_CATEGORIES, catLabel, uid } from '../lib/model.js';
 import { putBlob, deleteBlob, getBlob } from '../lib/db.js';
+import { arrange, pathOf, byName } from '../lib/photoArrange.js';
 import { sha256, inferPoint, inferCategory, imageSize, drawAnnotations, loadImage, parseIsonicName, DIRECTIONS, dirLabel } from '../lib/images.js';
 
 export default function PhotoManager({ project: p, update, toast }) {
@@ -15,21 +16,25 @@ export default function PhotoManager({ project: p, update, toast }) {
     let added = 0, dup = 0;
     const hashes = new Set(p.photos.map((x) => x.hash));
     const newPhotos = [];
-    for (const f of files) {
-      if (!/^image\//.test(f.type)) continue;
+    const imgs = files.filter((f) => /^image\//.test(f.type)).sort(byName);
+    // site photographs: find the pipe support from folder / file name, then fill its slots in shot order
+    const plan = kind === 'photo' ? arrange(imgs.map((f) => ({ path: pathOf(f) })), p.points, p.photos) : null;
+    for (const [i, f] of imgs.entries()) {
       const hash = await sha256(f);
       if (hashes.has(hash)) { dup++; continue; }
       hashes.add(hash);
       const blobId = uid('blob'); await putBlob(blobId, f);
       const { width, height } = await imageSize(f).catch(() => ({}));
       const k = kind || (inferCategory(f.name) === 'scan' ? 'scan' : 'photo');
-      const ip = inferPoint(f.name, p.points);
-      const cat = k === 'scan' ? 'scan' : inferCategory(f.name) || '';
-      newPhotos.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: k, width, height, pointId: ip?.id || null, category: cat || (ip ? 'general' : ''), caption: catLabel(cat || (ip ? 'general' : '')) || '', order: Date.now() + added, annotations: [], direction: parseIsonicName(f.name).direction, assignSource: ip ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString() });
+      let pointId, cat, src;
+      if (plan) ({ pointId, category: cat, source: src } = plan[i]);
+      else { const ip = inferPoint(pathOf(f), p.points); pointId = ip?.id || null; cat = k === 'scan' ? 'scan' : inferCategory(f.name) || (ip ? 'general' : ''); src = ip ? 'filename' : ''; }
+      newPhotos.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: k, width, height, pointId, category: cat, caption: catLabel(cat) || '', order: Date.now() + added, annotations: [], direction: parseIsonicName(f.name).direction, assignSource: src, confirmed: false, uploadedAt: new Date().toISOString() });
       added++;
     }
     update((d) => { d.photos.push(...newPhotos); });
-    toast(`${added} image(s) added${dup ? `, ${dup} duplicate(s) skipped` : ''}`);
+    const placed = newPhotos.filter((x) => x.pointId).length;
+    toast(`${added} image(s) added${placed ? `, ${placed} placed on their pipe support (please confirm)` : ''}${added - placed ? `, ${added - placed} in the library to assign` : ''}${dup ? `, ${dup} duplicate(s) skipped` : ''}`);
   };
 
   const assign = (photoId, pointId, category) => update((d) => {
@@ -85,9 +90,10 @@ export default function PhotoManager({ project: p, update, toast }) {
   return (
     <div className="page wide">
       <div className="page-head">
-        <div><h1>Photos & CUPS Scans</h1><p className="muted">Drag images from the library onto a photo slot, or use the selectors. The report layout below mirrors the Final Report page for the selected pipe support.</p></div>
+        <div><h1>Photos & CUPS Scans</h1><p className="muted">Upload a folder per joint (folder named by line no. and PS, e.g. <code>50-PL-04522 PS-1</code>) and the photos are placed automatically: General, Bottom, Access, then Additional, in the order they were taken. A keyword in the file name (general / bottom / access) overrides the order. Check and confirm; drag to correct.</p></div>
         <div className="row gap">
           <FileButton multiple accept="image/*" onFiles={(f) => upload(f, 'photo')}>Upload photographs</FileButton>
+          <FileButton directory multiple onFiles={(f) => upload(f, 'photo')} className="btn primary">Upload photo folders</FileButton>
           <FileButton multiple accept="image/*" onFiles={(f) => upload(f, 'scan')}>Upload CUPS scans</FileButton>
           <button className="btn" onClick={autoAssign}>Auto-assign from file names</button>
         </div>

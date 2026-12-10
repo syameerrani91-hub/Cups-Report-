@@ -78,6 +78,24 @@ function photoTable(row, avail) {
   return new Table({ alignment: AlignmentType.CENTER, columnWidths: row.map(() => Math.round(cw * TW)), rows: [new TableRow({ children: imgs, cantSplit: true }), new TableRow({ children: caps, cantSplit: true })] });
 }
 
+// n equal columns of framed images with a caption (below) or a heading (above).
+function gridTable(items, avail, n, h) {
+  const cw = avail / n;
+  const cell = (it) => {
+    const kids = [];
+    const chip = (d) => new TextRun({ text: ` ${d === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, font: FONT, size: 15, bold: true, color: 'FFFFFF', shading: { type: ShadingType.CLEAR, color: 'auto', fill: hex(d === 'upstream' ? ACCENT : NAVY) } });
+    if (it.head) kids.push(para([...(it.direction ? [chip(it.direction)] : []), run(`  ${it.head}`, { size: 8.5, color: '#344054' })], { after: 60 }));
+    const pad = Math.round(Math.min(h, 120) * 6);
+    if (it.missing) kids.push(para([run(it.missText, { bold: true, color: '#C00000', size: 9 })], { align: AlignmentType.CENTER, before: pad, after: 40 }), para([run('Pending Verification', { color: '#C00000', size: 7.5 })], { align: AlignmentType.CENTER, after: pad }));
+    else kids.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(it.img, cw - 16, h)] }));
+    if (it.caption) kids.push(para([run(it.caption, { bold: true, size: 8, color: NAVY })], { align: AlignmentType.CENTER, after: 0 }));
+    return new TableCell({ children: kids, borders: mBorders, width: { size: Math.round(cw * TW), type: WidthType.DXA }, shading: it.missing ? shade('#FFF4F4') : undefined, margins: { top: 60, bottom: 60, left: 60, right: 60 } });
+  };
+  const cells = items.map(cell);
+  while (cells.length < n) cells.push(new TableCell({ children: [para([])], borders: noBorders, width: { size: Math.round(cw * TW), type: WidthType.DXA } }));
+  return new Table({ alignment: AlignmentType.CENTER, columnWidths: Array(n).fill(Math.round(cw * TW)), rows: [new TableRow({ children: cells, cantSplit: true })] });
+}
+
 function modernHeader(model, pageW) {
   const w = pageW - 90;
   const cell = (children, width, align) => new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(width * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children })] });
@@ -194,7 +212,12 @@ function blocks(b, avail) {
     case 'bullets': return b.items.map((t) => para([run(t)], { bullet: true, align: AlignmentType.JUSTIFIED, line: 360, after: 60 }));
     case 'spacer': return [para([], { after: Math.round((b.h || 0) * TW) })];
     case 'table': return [table(b, avail), para([], { after: 60 })];
-    case 'photos': return b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
+    case 'photos': return b.small ? b.rows.flatMap((row) => [gridTable(row.map((it) => ({ head: null, missing: it.missing, img: it.img, caption: it.caption, missText: 'PHOTO MISSING' })), avail, Math.max(3, row.length), row.length > 3 ? 92 : 120), para([], { after: 120 })]) : b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
+    case 'scanRow': return [gridTable(b.items.map((it) => ({ head: it.title, direction: it.direction, missing: it.missing, img: it.img, missText: 'CUPS SCAN IMAGE MISSING' })), avail, 2, 250), para([], { after: 120 })];
+    case 'psTitle': return [new Table({ width: { size: Math.round(avail * TW), type: WidthType.DXA }, columnWidths: [Math.round(40 * TW), Math.round((avail - 40) * TW)], rows: [new TableRow({ children: [
+      new TableCell({ borders: noBorders, shading: shade(NAVY), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(40 * TW), type: WidthType.DXA }, children: [para([run(String(b.no).padStart(2, '0'), { bold: true, size: 15, color: '#FFFFFF' })], { align: AlignmentType.CENTER, after: 0 })] }),
+      new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, margins: { left: 200 }, width: { size: Math.round((avail - 40) * TW), type: WidthType.DXA }, children: [para([run(b.title, { bold: true, size: 14, color: NAVY })], { after: 0 }), para([run(`${b.sub ? b.sub + '   ·   ' : ''}Pipe support ${b.no} of ${b.of}`, { size: 8.5, color: '#667085' })], { after: 0 })] }),
+    ] })] }), para([], { after: 160 })];
     case 'scan': {
       const out = [para([run(b.title)], { after: 240, keepNext: true })];
       if (b.missing) out.push(para([run('CUPS SCAN IMAGE MISSING - Pending Verification', { bold: true, color: '#C00000', size: 12 })], { align: AlignmentType.CENTER, before: 2400, after: 2400 }));
