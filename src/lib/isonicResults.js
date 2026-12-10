@@ -20,7 +20,8 @@ export function isonicResult(entries) {
   const thk = latest.map((e) => String(e.interp.measuredThk || '').trim()).find(Boolean) || '';
   const labelled = done.filter((e) => String(e.interp.label || '').trim());
   const resultText = labelled.map((e) => (labelled.length > 1 && DIR[e.direction] ? `${DIR[e.direction]}: ${e.interp.label.trim()}` : e.interp.label.trim())).join('; ');
-  return { status, wallLoss: wls.length ? String(Math.max(...wls)) : '', measuredThk: thk, resultText };
+  const nominalWT = latest.map((e) => String(e.interp.nominalWT || '').trim()).find(Boolean) || '';
+  return { status, wallLoss: wls.length ? String(Math.max(...wls)) : '', measuredThk: thk, resultText, nominalWT };
 }
 
 // Mutates project d. Returns { skipped: 'verified' } or { kept: [field...] }.
@@ -31,11 +32,29 @@ export function applyIsonicToPoint(d, pointId) {
   const r = d.prelim[pointId];
   if (r.verified) return { skipped: 'verified' };
   const kept = [];
-  for (const [k, v] of Object.entries(res)) {
+  const { nominalWT, ...pr } = res;
+  applyNominal(d, pointId, nominalWT, kept);
+  for (const [k, v] of Object.entries(pr)) {
     if ((r.manual || []).includes(k) && String(r[k] ?? '') !== String(v)) { kept.push(k); continue; }
     if (k === 'measuredThk' && !v) continue; // never blank a thickness the operator did not re-enter
     r[k] = v;
   }
   r.source = 'ISONIC Viewer';
   return { kept };
+}
+
+// Nominal wall thickness typed in the viewer belongs to the FINAL dataset only
+// (never mixed with the preliminary measured thickness). Written when the final
+// record exists, is not verified, and the user did not type a nominal there.
+export function applyNominal(d, pointId, nominalWT, kept = []) {
+  const v = String(nominalWT || '').trim();
+  const f = d.final && d.final[pointId];
+  if (!v || !f || f.verified) return;
+  if ((f.manual || []).includes('nominalWT') && String(f.nominalWT ?? '') !== v) { kept.push('nominalWT'); return; }
+  f.nominalWT = v;
+}
+
+// Nominal thickness for a point from its saved ISONIC interpretations.
+export function isonicNominal(d, pointId) {
+  return isonicResult((d.isonic || []).filter((e) => e.pointId === pointId))?.nominalWT || '';
 }

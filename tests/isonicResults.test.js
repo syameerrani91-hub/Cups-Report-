@@ -34,3 +34,16 @@ test('verified record is never changed; manual fields are kept', () => {
   assert.equal(d.prelim.p1.measuredThk, '12.1');
   assert.equal(d.prelim.p1.source, 'ISONIC Viewer');
 });
+
+test('nominal thk from the viewer goes to the final dataset only', async () => {
+  const { applyIsonicToPoint } = await import('../src/lib/isonicResults.js');
+  const d = { isonic: [{ pointId: 'p1', direction: 'upstream', savedAt: '1', interp: { status: 'Completed', nominalWT: '8.74', measuredThk: '8.19', wallLoss: '26' } }], prelim: {}, final: { p1: { nominalWT: '', manual: [], verified: false } } };
+  applyIsonicToPoint(d, 'p1');
+  assert.equal(d.final.p1.nominalWT, '8.74');
+  assert.equal(d.prelim.p1.measuredThk, '8.19');
+  assert.equal(d.prelim.p1.nominalWT, undefined);
+  d.final.p1 = { nominalWT: '9', manual: ['nominalWT'], verified: false };
+  const r = applyIsonicToPoint(d, 'p1');
+  assert.equal(d.final.p1.nominalWT, '9');
+  assert.ok(r.kept.includes('nominalWT'));
+});

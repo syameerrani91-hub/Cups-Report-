@@ -226,7 +226,9 @@ export function createFinalFromPrelim(p) {
   for (const pt of p.points) {
     if (p.final[pt.id]) continue;
     const pr = p.prelim[pt.id] || {};
-    p.final[pt.id] = { ...emptyFinal(), status: pr.status || 'Completed', surface: pr.surface || '', source: 'carried from preliminary (identification only)' };
+    // nominal WT typed in the ISONIC viewer is a final-dataset value, so it carries over
+    const nom = [...(p.isonic || [])].filter((e) => e.pointId === pt.id && e.interp && String(e.interp.nominalWT || '').trim()).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0];
+    p.final[pt.id] = { ...emptyFinal(), status: pr.status || 'Completed', surface: pr.surface || '', nominalWT: nom ? String(nom.interp.nominalWT).trim() : '', source: 'carried from preliminary (identification only)' };
   }
   p.finalCreated = true;
   p.finalApproval = { approved: false, by: '', date: '', hash: '' };

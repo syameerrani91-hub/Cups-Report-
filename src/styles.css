@@ -355,7 +355,7 @@ nav { display: flex; flex-direction: column; min-height: 0; }
 
 /* ISONIC interpretation form */
 .iso-form { display: flex; flex-direction: column; gap: 8px; margin-bottom: 8px; }
-.iso-form-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 8px; }
+.iso-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .iso-form select.req { border-color: var(--red); background: #fff8f8; }
 .iso-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 12px; }
 .iso-range { width: 140px; }

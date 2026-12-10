@@ -218,7 +218,7 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.strokeRect(ax, ay, aw, ah);
   ctx.fillStyle = MUTED; ctx.font = font(18); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.fillText(rngY ? 'Y  (mm, ahead)' : 'Y  (sample)', ax + aw / 2, ay + ah + 10);
-  if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(px, py, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
   const raw = value(rec, s, k), dv = dbVsCurve(raw, rec.curve[k]);
   const chips = [['X', fmtL(rec, s)], ['Y', fmtA(rec, k, opts.range)], ['Amplitude H', fmtH(raw)], ['ΔVC', dv === null ? '-' : `${dv.toFixed(1)} dB`]];
@@ -236,7 +236,7 @@ function renderSnapshot(rec, mark, label, opts) {
   return c;
 }
 
-const blankInterp = () => ({ pointId: '', status: 'Completed', measuredThk: '', wallLoss: '' });
+const blankInterp = () => ({ pointId: '', status: 'Completed', nominalWT: '', measuredThk: '', wallLoss: '' });
 
 export default function IsonicViewer({ project, update, toast, setView }) {
   const [recs, setRecs] = useState([]);
@@ -276,7 +276,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (it) {
       setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
-      setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+      setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
       setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
       setForm({ ...blankInterp(), pointId: guessPoint(r) });
@@ -356,7 +356,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     drawAScan(ctx, rec, scan, 0, 0, w, h, { gainDb, showCurve, cursor: hover && hover.s === scan ? hover.k : null });
     if (mark && mark.s === scan) {
       const [px, py] = axy(rec, scan, mark.k, 0, 0, w, h, Math.pow(10, gainDb / 20));
-      ctx.fillStyle = '#FFD600'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#FFD600'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
   }, [rec, scan, mark, gainDb, showCurve, hover]);
 
@@ -429,7 +429,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
+      const interp = { status: form.status, nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
@@ -544,6 +544,9 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                       <div className="iso-form-row">
                         <label className="field"><span className="field-label">Status</span>
                           <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
+                        </label>
+                        <label className="field"><span className="field-label">Nominal thk (mm)</span>
+                          <input value={form.nominalWT || ''} onChange={(e) => setForm({ ...form, nominalWT: e.target.value })} placeholder="mm" title="Goes to the Final dataset (Nominal WT)" />
                         </label>
                         <label className="field"><span className="field-label">Measured thk (mm)</span>
                           <input value={form.measuredThk} onChange={(e) => setForm({ ...form, measuredThk: e.target.value })} placeholder="mm" />
