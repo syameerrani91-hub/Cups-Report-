@@ -18,7 +18,17 @@ dashboard to move a project to another computer, and **Restore backup** to load 
 5. **Photos & CUPS Scans** - each pipe support has General / Bottom / Access / Additional / Scan slots. Assign images by drag and drop. Assignments suggested from file names must be confirmed. Duplicate images are detected by content hash. Scans can be annotated with callout labels and arrows.
 6. **PR -> FR Comparison** - creates the final dataset by reusing identification, photos and project information, with the result fields left empty. The comparison table must be verified, with a note wherever PR and FR differ. The final data must then be approved. Any later change to final data cancels the approval.
 7. **QC Validation** - passed checks, warnings and errors. Missing values are printed as "Pending Verification".
-8. **Report Preview & Export** - turn sections on or off, edit text (placeholders such as `{{total}}` stay in step with the data), edit the revision, equipment and calibration tables and recommendations, and preview the exact PDF page by page. Exports: PR/FR PDF, PR/FR Word (.docx), and Excel inspection data. While QC errors remain, or the final data is not approved, exports are watermarked DRAFT.
+8. **Report Preview & Export** - the Modern template shows a colour-card legend (one card per classification with its wall-loss range on a 0-100 % scale, meaning and recommended action). Also: turn sections on or off, edit text (placeholders such as `{{total}}` stay in step with the data), edit the revision, equipment and calibration tables and recommendations, and preview the exact PDF page by page. Exports: PR/FR PDF, PR/FR Word (.docx), and Excel inspection data. While QC errors remain, or the final data is not approved, exports are watermarked DRAFT.
+
+## ISONIC scans
+- Name each ISONIC screenshot `<line>.<ps>.<upstream|downstream>.png`, e.g. `L2950.ps1.upstream.png`
+  (the same name the ISONIC unit gives its `.fmp` file). Upload them with **Upload CUPS scans** or in the
+  Data Upload Centre: each one is suggested for the CUPS Scan slot of the matching pipe support
+  (a short line id such as `L2950` matches a longer line no. that contains it). Confirm as usual.
+- Scans are ordered Upstream, then Downstream, and a pair shares one page in the Final report,
+  each titled with its direction. The direction can be changed per scan in Photos & CUPS Scans.
+- `tools/isonic/fmp_reader.py` is a prototype reader for the raw `.fmp` files (header + 400 A-scans).
+  Field meanings are not yet confirmed against the ISONIC software, so it is not used in reports.
 
 ## Develop
 ```

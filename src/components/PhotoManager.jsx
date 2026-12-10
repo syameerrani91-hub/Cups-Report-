@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Thumb, FileButton, Modal, useBlobUrl } from './ui.jsx';
 import { PHOTO_CATEGORIES, catLabel, uid } from '../lib/model.js';
 import { putBlob, deleteBlob, getBlob } from '../lib/db.js';
-import { sha256, inferPoint, inferCategory, imageSize, drawAnnotations, loadImage } from '../lib/images.js';
+import { sha256, inferPoint, inferCategory, imageSize, drawAnnotations, loadImage, parseIsonicName, DIRECTIONS, dirLabel } from '../lib/images.js';
 
 export default function PhotoManager({ project: p, update, toast }) {
   const [sel, setSel] = useState(p.points[0]?.id || null);
@@ -25,7 +25,7 @@ export default function PhotoManager({ project: p, update, toast }) {
       const k = kind || (inferCategory(f.name) === 'scan' ? 'scan' : 'photo');
       const ip = inferPoint(f.name, p.points);
       const cat = k === 'scan' ? 'scan' : inferCategory(f.name) || '';
-      newPhotos.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: k, width, height, pointId: ip?.id || null, category: cat || (ip ? 'general' : ''), caption: catLabel(cat || (ip ? 'general' : '')) || '', order: Date.now() + added, annotations: [], assignSource: ip ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString() });
+      newPhotos.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: k, width, height, pointId: ip?.id || null, category: cat || (ip ? 'general' : ''), caption: catLabel(cat || (ip ? 'general' : '')) || '', order: Date.now() + added, annotations: [], direction: parseIsonicName(f.name).direction, assignSource: ip ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString() });
       added++;
     }
     update((d) => { d.photos.push(...newPhotos); });
@@ -66,7 +66,7 @@ export default function PhotoManager({ project: p, update, toast }) {
         const ip = inferPoint(ph.fileName, d.points);
         if (!ip) continue;
         const cat = ph.kind === 'scan' ? 'scan' : inferCategory(ph.fileName) || 'general';
-        Object.assign(ph, { pointId: ip.id, category: cat, caption: ph.caption || catLabel(cat), assignSource: 'filename', confirmed: false });
+        Object.assign(ph, { pointId: ip.id, category: cat, caption: ph.caption || catLabel(cat), direction: ph.direction || parseIsonicName(ph.fileName).direction, assignSource: 'filename', confirmed: false });
         n++;
       }
     });
@@ -160,9 +160,11 @@ export default function PhotoManager({ project: p, update, toast }) {
 
 function FullImage({ blobId }) { const url = useBlobUrl(blobId); return url ? <img src={url} className="full-img" alt="" /> : null; }
 
+const dirRank = (ph) => (ph.direction === 'upstream' ? 0 : ph.direction === 'downstream' ? 1 : 2);
+
 function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview, multi, big }) {
   const [over, setOver] = useState(false);
-  const photos = p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (a.order || 0) - (b.order || 0));
+  const photos = p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (cat === 'scan' ? dirRank(a) - dirRank(b) : 0) || (a.order || 0) - (b.order || 0));
   const rec = p.final[pt.id] || p.prelim[pt.id];
   const required = PHOTO_CATEGORIES.find((c) => c.key === cat).required && !(cat === 'scan' && rec && rec.status !== 'Completed');
   const reorder = (ph, dir) => {
@@ -186,6 +188,8 @@ function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview
               {!ph.confirmed && <button className="btn tiny primary" title={`Suggested from file name "${ph.fileName}"`} onClick={() => patch(ph.id, (x) => { x.confirmed = true; })}>Confirm</button>}
               {photos.length > 1 && <><button className="btn tiny ghost" onClick={() => reorder(ph, -1)}>◀</button><button className="btn tiny ghost" onClick={() => reorder(ph, 1)}>▶</button></>}
               <FileButton className="btn tiny" accept="image/*" onFiles={(f) => replace(ph, f)}>Replace</FileButton>
+              {cat === 'scan' && <select className="tiny-select" title="Scan direction (from ISONIC file name)" value={ph.direction || ''} onChange={(e) => patch(ph.id, (x) => { x.direction = e.target.value; })}>{DIRECTIONS.map((d) => <option key={d.value} value={d.value}>{d.value ? d.label : 'Direction'}</option>)}</select>}
+              {cat === 'scan' && ph.direction && <Badge kind="blue">{dirLabel(ph.direction)}</Badge>}
               {cat === 'scan' && <button className="btn tiny" onClick={() => setAnnot(ph.id)}>Annotate</button>}
               <button className="btn tiny ghost" onClick={() => assign(ph.id, null, '')}>Unassign</button>
             </div>

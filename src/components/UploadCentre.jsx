@@ -3,7 +3,7 @@ import { Card, DropZone, Select, Badge, Field, Text } from './ui.jsx';
 import { fileKind, readSpreadsheet, readPdf, readDocx, detectMetadata, detectHeaderRow, autoMapping, guessTarget, rowsFromTable, IMPORT_FIELDS, renderPdfPage } from '../lib/importers.js';
 import { applyImport, normaliseImportedValues, uid, catLabel } from '../lib/model.js';
 import { putBlob, getBlob, deleteBlob } from '../lib/db.js';
-import { sha256, inferCategory, inferPoint, imageSize } from '../lib/images.js';
+import { sha256, inferCategory, inferPoint, imageSize, parseIsonicName } from '../lib/images.js';
 import { normPoint } from '../lib/calc.js';
 import { download } from '../lib/xlsxExport.js';
 
@@ -28,7 +28,7 @@ export default function UploadCentre({ project: p, update, toast, setView }) {
     const photo = {
       id: uid('ph'), blobId, hash, fileName: file.name, kind, width, height,
       pointId: pt ? pt.id : null, category: kind === 'scan' ? 'scan' : cat && cat !== 'scan' ? cat : pt ? 'general' : '',
-      caption: '', order: Date.now(), annotations: [], assignSource: pt ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString(),
+      caption: '', order: Date.now(), annotations: [], direction: parseIsonicName(file.name).direction, assignSource: pt ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString(),
     };
     photo.caption = photo.category ? catLabel(photo.category) : '';
     update((d) => { d.photos.push(photo); });
@@ -74,7 +74,7 @@ export default function UploadCentre({ project: p, update, toast, setView }) {
         <div className="dz-icon">⇪</div>
         <div><b>Drop files here</b> or click to browse - multiple files at once</div>
         <div className="muted small">Excel (.xlsx/.xls) · CSV · PDF · Word (.docx) · JPG/PNG photographs · CUPS scan images · other supporting documents</div>
-        <div className="muted small">Tip: name photos like <code>300-PL-04515_PS1_general.jpg</code> / <code>..._bottom</code> / <code>..._access</code> / <code>..._scan.png</code> for automatic suggestions.</div>
+        <div className="muted small">Tip: name photos like <code>300-PL-04515_PS1_general.jpg</code> / <code>..._bottom</code> / <code>..._access</code> / <code>..._scan.png</code> for automatic suggestions. ISONIC screenshots named like <code>L2950.ps1.upstream.png</code> go straight to the scan slot of that pipe support, sorted Upstream then Downstream.</div>
       </DropZone>
 
       {queue.map((it) => (

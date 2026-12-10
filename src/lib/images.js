@@ -17,8 +17,21 @@ export async function imageSize(blob) {
 }
 
 // ---- Filename inference (suggestion only; user confirms) ----
+// ISONIC exports / screenshots are named <line>.<ps>.<upstream|downstream>,
+// e.g. "L2950.ps1.upstream..fmp" or "L2950.ps1.upstream.png".
+export function parseIsonicName(name) {
+  const base = String(name || '').replace(/\.[a-z0-9]{2,4}$/i, '');
+  const dm = base.match(/(?:^|[^a-z])(up|down)[\s_-]?stream(?![a-z])/i) || base.match(/(?:^|[._\s-])(us|ds)(?=[._\s-]|$)/i);
+  const dir = dm ? (/^(up|us)$/i.test(dm[1]) ? 'upstream' : 'downstream') : '';
+  const pm = base.match(/^(.*?)[._\s-]+(?:ps|pipe\s*support|support)[\s_-]*(\d+)/i);
+  return { line: pm ? pm[1].replace(/[._\s-]+$/, '') : '', ps: pm ? `PS-${parseInt(pm[2], 10)}` : '', direction: dir };
+}
+export const DIRECTIONS = [{ value: '', label: '-' }, { value: 'upstream', label: 'Upstream' }, { value: 'downstream', label: 'Downstream' }];
+export const dirLabel = (d) => (d === 'upstream' ? 'Upstream' : d === 'downstream' ? 'Downstream' : '');
+
 export function inferCategory(name) {
   const s = name.toLowerCase();
+  if (parseIsonicName(name).direction) return 'scan';
   if (/(scan|cups|srut|a-?scan|b-?scan|result|sample)/.test(s)) return 'scan';
   if (/(bottom|btm|under)/.test(s)) return 'bottom';
   if (/(access|ap\b|close|closeup|close-up)/.test(s)) return 'access';
@@ -38,6 +51,11 @@ export function inferPoint(name, points) {
   if (!cands.length) {
     // allow match on the line-number core without prefix (e.g. UNKNOWN/...)
     cands = points.filter((p) => { const core = normLine(String(p.lineNo).split('/').pop()); return core.length >= 5 && nb.includes(core); });
+  }
+  if (!cands.length) {
+    // ISONIC style short line id (e.g. "L2950") that is part of the full line no.
+    const iso = normLine(parseIsonicName(name).line);
+    if (iso.length >= 4) cands = points.filter((p) => normLine(p.lineNo).includes(iso));
   }
   if (ps) cands = cands.filter((p) => normPoint(p.point) === ps);
   if (cands.length === 1) return cands[0];

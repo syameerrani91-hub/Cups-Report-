@@ -2,8 +2,9 @@
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
 import { recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
-import { reportImage, blobDataUrl } from './images.js';
+import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
+import { accent as accentOf, tint } from './color.js';
 
 const RED = '#FF0000';
 const HEAD_FILL = '#D9D9D9';
@@ -155,14 +156,30 @@ export async function buildReport(p, type) {
       blocks.push({ t: 'photos', rows: lower.length === 1 ? [lower] : [[lower[0]], ...chunk(lower.slice(1), 2)] });
       model.sections.push({ orientation: 'portrait', header: 'fr', blocks, pointId: pt.id });
 
-      const scans = photos('scan');
+      // ISONIC scans: Upstream first, then Downstream, then any others;
+      // two scans share a page so each support's pair sits together.
+      const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
       const needScan = rec.status === 'Completed';
       if (scans.length || needScan) {
-        const sb = [{ t: 'spacer', h: 24 }];
-        if (!scans.length) sb.push({ t: 'scan', title: `Sample Scan: ${pt.lineNo} (${compactPS(pt.point)})`, missing: true });
-        for (const s of scans) sb.push({ t: 'scan', title: s.caption && s.caption !== 'CUPS Scan Image' ? s.caption : `Sample Scan: ${pt.lineNo} (${compactPS(pt.point)})`, img: await reportImage(s, 2200) });
-        if (p.options?.frScanOnOwnPage !== false) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: sb, pointId: pt.id });
-        else model.sections[model.sections.length - 1].blocks.push(...sb);
+        const scanTitle = (s) => {
+          const custom = s.caption && s.caption !== 'CUPS Scan Image' ? s.caption : `Sample Scan: ${pt.lineNo} (${compactPS(pt.point)})`;
+          const d = dirLabel(s.direction);
+          return d && !custom.toLowerCase().includes(d.toLowerCase()) ? `${custom} - ${d}` : custom;
+        };
+        const pages = [];
+        if (!scans.length) pages.push([{ t: 'scan', title: `Sample Scan: ${pt.lineNo} (${compactPS(pt.point)})`, missing: true }]);
+        const half = scans.length > 1;
+        for (let i = 0; i < scans.length; i += half ? 2 : 1) {
+          const pg = [];
+          for (const s of scans.slice(i, i + (half ? 2 : 1))) pg.push({ t: 'scan', title: scanTitle(s), direction: s.direction || '', half, img: await reportImage(s, 2200) });
+          pages.push(pg);
+        }
+        pages.forEach((pg, pi) => {
+          const sb = [{ t: 'spacer', h: half ? 8 : 24 }];
+          pg.forEach((b, bi) => { if (bi) sb.push({ t: 'spacer', h: 14 }); sb.push(b); });
+          if (p.options?.frScanOnOwnPage !== false || pi > 0) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: sb, pointId: pt.id });
+          else model.sections[model.sections.length - 1].blocks.push(...sb);
+        });
       }
     }
   }
@@ -171,6 +188,7 @@ export async function buildReport(p, type) {
 
 // ------------------------------------------------------------------
 const chunk = (a, n) => { const o = []; for (let i = 0; i < a.length; i += n) o.push(a.slice(i, i + n)); return o; };
+const dirRank = (ph) => (ph.direction === 'upstream' ? 0 : ph.direction === 'downstream' ? 1 : 2);
 const compactPS = (s) => String(s || '').replace(/^PS-?/i, 'PS');
 const psLong = (s) => { const m = String(s || '').match(/(\d+)/); return m ? `PIPE SUPPORT-${m[1]}` : s || PENDING; };
 function paras(arr, text) { String(text || '').split(/\n\s*\n/).filter((t) => t.trim()).forEach((t) => arr.push({ t: 'para', text: t.trim(), justify: true })); }
@@ -345,22 +363,23 @@ function dashboard(p, ds, withLegend, compact) {
   return out;
 }
 
-// Plain-language legend, kept together on one page.
+// Plain-language legend, kept together on one page: one colour card per
+// classification with its wall-loss range drawn on a 0-100 % scale.
 function legendGroup(p) {
   const bands = p.criteria.bands;
   const restrictedFill = p.criteria.restrictedFill || '#FDE2E1';
-  const out = [];
-  {
-    out.push({ t: 'subheading', text: 'How to read the results' });
-    const rows = [
-      [{ text: NONE.label, fill: NONE.fill, color: NONE.text, bold: true }, { text: '—' }, { text: 'No measurable wall loss (noise / slight indication only)', align: 'left' }, { text: 'Routine monitoring', align: 'left' }],
-      ...bands.map((b) => [{ text: `${b.label} indication`, fill: b.fill, color: b.text, bold: true }, { text: `${describeBand(b)}` }, { text: bandMeaning(b), align: 'left' }, { text: bandAction(b), align: 'left' }]),
-      [{ text: 'Restricted scan area', fill: restrictedFill, color: '#B71C1C', bold: true }, { text: '—' }, { text: 'Probe could not access the support; no CUPS result', align: 'left' }, { text: p.criteria.restrictedAction || DEFAULT_CRITERIA.restrictedAction, align: 'left' }],
-    ];
-    out.push({ t: 'table', widths: [1.6, 0.7, 2.2, 2.4], header: [hdr(['Classification', 'Wall loss', 'What it means', 'Recommended action'])], body: rows, align: 'center', size: 8, fullWidth: true, dense: true });
-    out.push({ t: 'para', text: 'Wall loss (%) = (Nominal thickness − Remaining thickness) ÷ Nominal thickness × 100. CUPS is a screening method; final decisions on further action rest with the client.', size: 8, color: '#555555' });
-  }
-  return { t: 'group', blocks: out };
+  const cards = [
+    { title: 'No significant indication', range: 'No measurable loss', meaning: 'Noise or slight indication only', action: 'Routine monitoring', fill: NONE.fill, accent: '#2E7D32', icon: '✓' },
+    ...bands.map((b, i) => ({ title: `${b.label} indication`, range: `${describeBand(b)} wall loss`, meaning: bandMeaning(b), action: bandAction(b), fill: b.fill, accent: accentOf(b.fill), scale: [b.min, b.max], level: i + 1, levels: bands.length })),
+    { title: 'Restricted scan area', range: 'No CUPS result', meaning: 'Probe could not access the support', action: p.criteria.restrictedAction || DEFAULT_CRITERIA.restrictedAction, fill: restrictedFill, accent: '#B71C1C', icon: '!' },
+  ];
+  // Card background: a light tint; strong colours (e.g. Severe orange) get a lighter one.
+  cards.forEach((c) => { c.bg = tint(c.fill, accentOf(c.fill) === String(c.fill).toUpperCase() ? 0.8 : 0.55); });
+  return { t: 'group', blocks: [
+    { t: 'subheading', text: 'How to read the results' },
+    { t: 'legendCards', cards },
+    { t: 'para', text: 'Wall loss (%) = (Nominal thickness − Remaining thickness) ÷ Nominal thickness × 100. CUPS is a screening method; final decisions on further action rest with the client.', size: 8, color: '#555555' },
+  ] };
 }
 
 function banner(p, pt, rec) {

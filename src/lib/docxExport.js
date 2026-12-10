@@ -4,6 +4,7 @@ import {
   AlignmentType, PageNumber, PageBreak, TableLayoutType, PageOrientation, BorderStyle, ShadingType, VerticalAlign, Bookmark, PageReference, UnderlineType,
 } from 'docx';
 import { dataUrlToBytes, fit } from './images.js';
+import { tint } from './color.js';
 
 const TW = 20; // twips per pt
 const PX = 96 / 72; // docx image px per pt
@@ -121,6 +122,45 @@ const modernFooter = (model) => new Footer({ children: [new Paragraph({
   ] })] });
 const footer = (model) => MOD ? modernFooter(model) : new Footer({ children: [new Paragraph({ alignment: AlignmentType.RIGHT, children: [new TextRun({ font: 'Arial', size: 20, children: ['Page ', PageNumber.CURRENT, ' of ', PageNumber.TOTAL_PAGES] })] })] });
 
+function legendCards(b, avail) {
+  const n = b.cards.length;
+  const perRow = avail > 600 ? n : 3;
+  const gap = 8;
+  const cw = (avail - gap * (perRow - 1)) / perRow;
+  const iw = cw - 16;
+  const fixed = (widths, rows, o = {}) => new Table({ layout: TableLayoutType.FIXED, columnWidths: widths.map((x) => Math.round(x * TW)), width: { size: Math.round(widths.reduce((a, x) => a + x, 0) * TW), type: WidthType.DXA }, rows, ...o });
+  const scale = (c) => {
+    const lo = Math.max(0, c.scale[0]), hi = Math.min(100, c.scale[1]);
+    const segs = [[lo, '#E3E7EE'], [Math.max(3, hi - lo), c.accent], [100 - hi, '#E3E7EE']].filter(([w]) => w > 0.5);
+    const tot = segs.reduce((a, [w]) => a + w, 0);
+    const ws = segs.map(([w]) => (w / tot) * iw);
+    return [
+      fixed(ws, [new TableRow({ height: { value: 6 * TW, rule: 'exact' }, children: segs.map(([, col], i) => new TableCell({ borders: noBorders, shading: shade(col), width: { size: Math.round(ws[i] * TW), type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })) })]),
+      new Paragraph({ tabStops: [{ type: 'center', position: Math.round((iw / 2) * TW) }, { type: 'right', position: Math.round(iw * TW) }], spacing: { after: 0, before: 20 }, children: [run('0', { size: 6, color: '#8A94A6' }), run('\t50', { size: 6, color: '#8A94A6' }), run('\t100%', { size: 6, color: '#8A94A6' })] }),
+    ];
+  };
+  const card = (c) => new TableCell({
+    width: { size: Math.round(cw * TW), type: WidthType.DXA }, shading: shade(c.bg),
+    borders: { ...noBorders, top: { style: BorderStyle.SINGLE, size: 36, color: hex(c.accent) } },
+    margins: { top: 120, bottom: 140, left: 160, right: 160 },
+    children: [
+      para([new TextRun({ text: c.icon === '✓' ? '\u2714  ' : `${c.icon || c.level}  `, font: c.icon === '✓' ? 'Segoe UI Symbol' : FONT, size: 18, bold: true, color: hex(c.accent) }), run(c.title.toUpperCase(), { bold: true, size: 8, color: tint(c.accent, -0.35) })], { after: 80, line: 240 }),
+      para([run(c.range, { bold: true, size: 11, color: '#1D2433' })], { after: 60, line: 260 }),
+      ...(c.scale ? scale(c) : [para([], { after: 0 })]),
+      para([run(c.meaning || '', { size: 8, color: '#344054' })], { before: 80, after: 60, line: 240 }),
+      new Paragraph({ border: { top: { style: BorderStyle.SINGLE, size: 4, color: hex(tint(c.accent, 0.5)), space: 3 } }, spacing: { after: 0, line: 240 }, children: [run('ACTION  ', { bold: true, size: 6.5, color: tint(c.accent, -0.3) }), run(c.action || '', { size: 7.5, color: '#1D2433' })] }),
+    ],
+  });
+  const out = [];
+  for (let i = 0; i < n; i += perRow) {
+    const r = b.cards.slice(i, i + perRow);
+    const cells = []; const widths = [];
+    r.forEach((c, j) => { if (j) { cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] })); widths.push(gap); } cells.push(card(c)); widths.push(cw); });
+    out.push(fixed(widths, [new TableRow({ cantSplit: true, children: cells })]), para([], { after: 100, keepNext: true }));
+  }
+  return out;
+}
+
 function blocks(b, avail) {
   switch (b.t) {
     case 'heading': {
@@ -139,7 +179,7 @@ function blocks(b, avail) {
     case 'scan': {
       const out = [para([run(b.title)], { after: 240, keepNext: true })];
       if (b.missing) out.push(para([run('CUPS SCAN IMAGE MISSING - Pending Verification', { bold: true, color: '#C00000', size: 12 })], { align: AlignmentType.CENTER, before: 2400, after: 2400 }));
-      else out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(b.img, avail * 0.95, 560)] }));
+      else out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(b.img, avail * 0.95, b.half ? 285 : 560)] }));
       return out;
     }
     case 'cover': return MOD ? modernCover(b, avail) : cover(b, avail);
@@ -173,6 +213,7 @@ function blocks(b, avail) {
       out.push(para(legend, { before: 80, after: 160 }));
       return out;
     }
+    case 'legendCards': return legendCards(b, avail);
     case 'banner': {
       const gw = 150;
       const pct = b.wl === null || b.wl === undefined ? null : Math.max(0, Math.min(100, b.wl));

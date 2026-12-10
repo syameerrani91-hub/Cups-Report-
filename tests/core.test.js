@@ -113,3 +113,14 @@ test('import matches "UNKNOWN/" prefixed line numbers by tag', async () => {
   const p = demoProject();
   assert.equal(findPoint(p, '50-PL-04605-251490X', 'PS-1')?.lineNo, 'UNKNOWN/50-PL-04605-251490X');
 });
+
+test('ISONIC file names give line, pipe support and scan direction', async () => {
+  const { parseIsonicName } = await import('../src/lib/images.js');
+  assert.deepEqual(parseIsonicName('L2950.ps1.upstream..fmp'), { line: 'L2950', ps: 'PS-1', direction: 'upstream' });
+  assert.deepEqual(parseIsonicName('L2950.ps2.downstream.png'), { line: 'L2950', ps: 'PS-2', direction: 'downstream' });
+  assert.equal(parseIsonicName('300-PL-04515_PS1_general.jpg').direction, '');
+  assert.equal(inferCategory('L2950.ps1.downstream.jpg'), 'scan');
+  const pts = [{ id: 'a', lineNo: '6"-P-L2950-A1', point: 'PS-1' }, { id: 'b', lineNo: '6"-P-L2950-A1', point: 'PS-2' }, { id: 'c', lineNo: '50-DC-64107', point: 'PS-1' }];
+  assert.equal(inferPoint('L2950.ps2.upstream.png', pts)?.id, 'b');
+  assert.equal(inferPoint('L9999.ps1.upstream.png', pts), null);
+});

@@ -1,4 +1,5 @@
 // Renders the report model to PDF with pdfmake (fully client-side).
+import { tint as shade } from './color.js';
 let pdfMakePromise = null;
 async function getPdfMake() {
   if (!pdfMakePromise) {
@@ -153,6 +154,7 @@ function block(b, avail, model, topMargin) {
         { margin: [0, 6, 0, 0], columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 9, canvas: [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] }, { width: 'auto', text: `${sg.label} (${sg.value})`, fontSize: 8, margin: [2, 0, 12, 0] }] })) },
       ] };
     }
+    case 'legendCards': return legendCards(b, avail);
     case 'banner': {
       const gw = 150;
       const pct = b.wl === null || b.wl === undefined ? null : Math.max(0, Math.min(100, b.wl));
@@ -188,10 +190,56 @@ function block(b, avail, model, topMargin) {
     case 'scan': {
       const title = { text: b.title, fontSize: 10, margin: [8, 0, 0, 14] };
       if (b.missing) return { stack: [title, center({ table: { widths: [avail * 0.8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 12 }, { text: 'Pending Verification - upload and assign the scan image for this inspection point', fontSize: 9, color: '#C00000', margin: [0, 6, 0, 0] }], alignment: 'center', margin: [0, 200, 0, 200], fillColor: '#FFF4F4' }]] }, layout: LINE }, avail * 0.8 + 6.75, avail)], unbreakable: true };
-      return { stack: [title, { image: b.img.dataUrl, fit: [avail * 0.95, 590], alignment: 'center' }], unbreakable: true };
+      const t2 = b.direction ? { text: [{ text: ` ${b.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: b.direction === 'upstream' ? ACCENT : NAVY, fontSize: 8 }, { text: '   ' + b.title, fontSize: 10 }], margin: [8, 0, 0, 8] } : title;
+      return { stack: [t2, { image: b.img.dataUrl, fit: [avail * 0.95, b.half ? 300 : 590], alignment: 'center' }], unbreakable: true };
     }
     default: return null;
   }
+}
+
+// Colour-card legend: accent strip, level badge, range, 0-100 % scale.
+function legendCards(b, avail) {
+  const n = b.cards.length;
+  const perRow = avail > 600 ? n : 3;
+  const gap = 8;
+  const rows = [];
+  for (let i = 0; i < n; i += perRow) rows.push(b.cards.slice(i, i + perRow));
+  const cw = (avail - gap * (perRow - 1)) / perRow;
+  const card = (c) => {
+    const iw = cw - 16;
+    const badge = { width: 18, canvas: [{ type: 'ellipse', x: 8, y: 8, r1: 8, r2: 8, color: c.accent }], };
+    const badgeTxt = c.icon === '✓'
+      ? { width: 0, canvas: [{ type: 'polyline', points: [{ x: -14, y: 8 }, { x: -10.5, y: 11.5 }, { x: -4, y: 4.5 }], lineWidth: 1.8, lineColor: '#FFFFFF' }] }
+      : { text: c.icon || String(c.level), bold: true, color: '#FFFFFF', fontSize: 8.5, alignment: 'center', relativePosition: { x: -18, y: 2.5 }, width: 18 };
+    const scale = c.scale ? [
+      { canvas: [
+        { type: 'rect', x: 0, y: 0, w: iw, h: 6, r: 3, color: '#E3E7EE' },
+        { type: 'rect', x: (iw * Math.max(0, c.scale[0])) / 100, y: 0, w: Math.max(4, (iw * (Math.min(100, c.scale[1]) - Math.max(0, c.scale[0]))) / 100), h: 6, r: 3, color: c.accent },
+      ], margin: [0, 6, 0, 1] },
+      { columns: [{ text: '0', width: '*' }, { text: '50', width: '*', alignment: 'center' }, { text: '100%', width: '*', alignment: 'right' }], fontSize: 6, color: '#8A94A6' },
+    ] : [{ canvas: [{ type: 'rect', x: 0, y: 0, w: iw, h: 6, r: 3, color: c.accent, fillOpacity: 0.25 }], margin: [0, 6, 0, 1] }, { text: ' ', fontSize: 6 }];
+    return {
+      fillColor: c.bg,
+      margin: [0, 0, 0, 0],
+      stack: [
+        { canvas: [{ type: 'rect', x: 0, y: 0, w: cw, h: 4, color: c.accent }] },
+        { margin: [8, 7, 8, 8], stack: [
+          { columns: [badge, badgeTxt, { width: '*', text: c.title.toUpperCase(), bold: true, fontSize: 8, color: shade(c.accent, -0.35), characterSpacing: 0.3, margin: [4, 3, 0, 0] }] },
+          { text: c.range, bold: true, fontSize: 11, color: '#1D2433', margin: [0, 7, 0, 0] },
+          ...scale,
+          { text: c.meaning || '', fontSize: 8, color: '#344054', margin: [0, 5, 0, 0] },
+          { canvas: [{ type: 'line', x1: 0, y1: 0, x2: iw, y2: 0, lineWidth: 0.4, lineColor: shade(c.accent, 0.5) }], margin: [0, 6, 0, 4] },
+          { text: [{ text: 'ACTION  ', bold: true, color: shade(c.accent, -0.3), fontSize: 6.5, characterSpacing: 0.5 }, { text: c.action || '', fontSize: 7.5, color: '#1D2433' }] },
+        ] },
+      ],
+    };
+  };
+  const out = rows.map((r) => {
+    const cells = []; const widths = [];
+    r.forEach((c, i) => { if (i) { cells.push({ text: '' }); widths.push(gap - 0.01); } cells.push(card(c)); widths.push(cw); });
+    return { table: { widths, body: [cells] }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, gap] };
+  });
+  return { stack: out, unbreakable: true };
 }
 
 function modernCover(b, avail) {
