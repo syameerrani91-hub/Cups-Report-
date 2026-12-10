@@ -220,19 +220,19 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.fillText(rngY ? 'Y  (mm, ahead)' : 'Y  (sample)', ax + aw / 2, ay + ah + 10);
   if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
-  const raw = value(rec, s, k), dv = dbVsCurve(raw, rec.curve[k]);
-  const chips = [['X', fmtL(rec, s)], ['Y', fmtA(rec, k, opts.range)], ['Amplitude H', fmtH(raw)], ['ΔVC', dv === null ? '-' : `${dv.toFixed(1)} dB`]];
-  const cx0 = ax + aw + 50, cw = W - cx0 - 60, ch = 82, gap = 16;
+  const raw = value(rec, s, k);
+  const chips = [['X', fmtL(rec, s)], ['Y', fmtA(rec, k, opts.range)], ['Amplitude H', fmtH(raw)]]; // no dB chip (user request)
+  const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
   chips.forEach(([kk, vv], i) => {
     const y = ay + i * (ch + gap);
     rr(cx0, y, cw, ch, 10); ctx.fillStyle = '#F5F7FA'; ctx.fill(); ctx.strokeStyle = '#E4E7EC'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = BLUE; ctx.fillRect(cx0, y + 14, 5, ch - 28);
     ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = MUTED; ctx.font = font(18, true); ctx.fillText(kk.toUpperCase(), cx0 + 22, y + 12);
-    ctx.fillStyle = NAVY; ctx.font = font(30, true); ctx.fillText(vv, cx0 + 22, y + 38);
+    ctx.fillStyle = NAVY; ctx.font = font(34, true); ctx.fillText(vv, cx0 + 22, y + ch / 2 - 2);
   });
   // footer
   ctx.fillStyle = MUTED; ctx.font = font(17); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`Display gain ${opts.gainDb > 0 ? '+' : ''}${opts.gainDb} dB  ·  colour full scale ${opts.fullScale}% FSH${opts.range ? `  ·  Y range ${opts.range} mm` : ''}  ·  H and ΔVC are recorded values`, ax, H - 22);
+  ctx.fillText(`Display gain ${opts.gainDb > 0 ? '+' : ''}${opts.gainDb} dB  ·  colour full scale ${opts.fullScale}% FSH${opts.range ? `  ·  Y range ${opts.range} mm` : ''}  ·  H is the recorded value`, ax, H - 22);
   return c;
 }
 
