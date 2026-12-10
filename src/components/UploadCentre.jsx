@@ -133,12 +133,15 @@ function ReviewPanel({ it, p, update, toast, setView, addImage }) {
   const [result, setResult] = useState(null);
 
   const chooseTable = (i) => {
-    setTi(i);
+    setTi(i); setSkip(new Set());
     const t = r.tables[i]; const h = detectHeaderRow(t.aoa).row; const m = autoMapping(t.aoa[h] || []);
     setHeaderRow(h); setMapping(m); setTarget(guessTarget(m));
   };
-  const chooseHeader = (h) => { setHeaderRow(h); const m = autoMapping(table.aoa[h] || []); setMapping(m); setTarget(guessTarget(m)); };
-  const rows = table ? rowsFromTable(table.aoa, headerRow, mapping) : [];
+  const chooseHeader = (h) => { setSkip(new Set()); setHeaderRow(h); const m = autoMapping(table.aoa[h] || []); setMapping(m); setTarget(guessTarget(m)); };
+  const allRows = table ? rowsFromTable(table.aoa, headerRow, mapping) : [];
+  const [skip, setSkip] = useState(() => new Set()); // indexes the user untick (not relevant)
+  const rows = allRows.filter((_, i) => !skip.has(i));
+  const toggle = (i) => setSkip((s0) => { const n = new Set(s0); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   const headers = table ? table.aoa[headerRow] || [] : [];
   const ncols = table ? Math.max(headers.length, ...table.aoa.slice(headerRow, headerRow + 20).map((x) => x.length)) : 0;
   const hasId = mapping.includes('lineNo') || mapping.includes('point');
@@ -223,15 +226,19 @@ function ReviewPanel({ it, p, update, toast, setView, addImage }) {
               </tbody>
             </table>
           </div>
-          <h4 className="mt">Interpreted records ({rows.length}) - verify before import</h4>
+          <div className="row between mt">
+            <h4 style={{ margin: 0 }}>Interpreted records - {rows.length} of {allRows.length} selected. Untick rows that are not relevant.</h4>
+            <div className="row gap"><button className="btn tiny" onClick={() => setSkip(new Set())}>Select all</button><button className="btn tiny" onClick={() => setSkip(new Set(allRows.map((_, i) => i)))}>Select none</button></div>
+          </div>
           <div className="scroll-x scroll-y">
             <table className="tbl compact">
-              <thead><tr><th>Line No.</th><th>Point</th><th>Size</th><th>Deck</th>{target === 'prelim' ? <><th>Measured</th><th>Probe</th></> : <><th>Nominal</th><th>Remaining</th></>}<th>Surface</th><th>Wall loss %</th><th>Result text</th><th>Class (source)</th><th>Status</th><th>Remarks</th></tr></thead>
+              <thead><tr><th /><th>Line No.</th><th>Point</th><th>Size</th><th>Deck</th>{target === 'prelim' ? <><th>Measured</th><th>Probe</th></> : <><th>Nominal</th><th>Remaining</th></>}<th>Surface</th><th>Wall loss %</th><th>Result text</th><th>Class (source)</th><th>Status</th><th>Remarks</th></tr></thead>
               <tbody>
-                {rows.map((x, i) => {
+                {allRows.map((x, i) => {
                   const v = normaliseImportedValues(x, target);
                   return (
-                    <tr key={i}>
+                    <tr key={i} className={skip.has(i) ? 'row-skipped' : ''}>
+                      <td><input type="checkbox" checked={!skip.has(i)} onChange={() => toggle(i)} title="Import this row" /></td>
                       <td>{x.lineNo || <span className="err-text">missing</span>}</td><td>{x.point ? normPoint(x.point) : <span className="err-text">missing</span>}</td><td>{x.pipeSize}</td><td>{x.deck}</td>
                       {target === 'prelim' ? <><td>{v.measuredThk}</td><td>{v.probe}</td></> : <><td>{v.nominalWT}</td><td>{v.remainingWT}</td></>}
                       <td>{v.surface}</td><td>{v.wallLoss}</td><td className="small">{v.resultText}</td><td>{v.classReported}</td><td>{v.status}</td><td className="small">{v.remarks}</td>

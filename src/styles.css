@@ -301,3 +301,7 @@ input.req { border-color: var(--red); background: #fff8f8; }
 @media (max-width: 1200px) { .iso-two { grid-template-columns: 1fr; } }
 .iso-bar.isonic { background: linear-gradient(90deg, #fce8e6, #f6beba 15%, #e53935 35%, #ffeb3b 55%, #4caf50 70%, #00bcd4 82%, #1937a0 92%, #000); }
 .iso-preview { width: 100%; margin-top: 10px; border: 1px solid var(--grey-1); border-radius: 8px; }
+.row-skipped td { opacity: .4; text-decoration: line-through; } .row-skipped td:first-child { opacity: 1; text-decoration: none; }
+.row-picked td { background: #fdecec !important; }
+.bulk-bar { display: flex; gap: 10px; align-items: center; background: #13294b; color: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; position: sticky; top: 0; z-index: 3; }
+.bulk-bar .btn.danger { background: #fff; } .bulk-bar .btn.ghost { color: #fff; }

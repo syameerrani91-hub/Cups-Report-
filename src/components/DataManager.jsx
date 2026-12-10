@@ -7,6 +7,16 @@ import { exportWorkbook, download } from '../lib/xlsxExport.js';
 export default function DataManager({ project: p, update, toast, setView }) {
   const [tab, setTab] = useState(p.activeType === 'FR' && p.finalCreated ? 'final' : 'prelim');
   const [q, setQ] = useState('');
+  const [picked, setPicked] = useState(() => new Set());
+  const pick = (id) => setPicked((s0) => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const delPicked = () => {
+    const ids = [...picked].filter((id) => p.points.some((x) => x.id === id));
+    if (!ids.length) return;
+    const nPh = p.photos.filter((x) => ids.includes(x.pointId)).length;
+    if (!window.confirm(`Delete ${ids.length} selected record(s) from BOTH preliminary and final datasets?${nPh ? `\n${nPh} assigned photo(s) will become unassigned.` : ''}`)) return;
+    update((d) => { d.points = d.points.filter((x) => !ids.includes(x.id)); ids.forEach((id) => { delete d.prelim[id]; delete d.final[id]; }); d.photos.forEach((x) => { if (ids.includes(x.pointId)) x.pointId = null; }); });
+    setPicked(new Set()); toast(`${ids.length} record(s) deleted`);
+  };
   const isFinal = tab === 'final';
   const ds = isFinal ? p.final : p.prelim;
 
@@ -61,10 +71,17 @@ export default function DataManager({ project: p, update, toast, setView }) {
         </Card>
       ) : (
         <div className="data-wrap">
+          {picked.size > 0 && (
+            <div className="bulk-bar">
+              <b>{picked.size} selected</b>
+              <button className="btn small danger" onClick={delPicked}>Delete selected</button>
+              <button className="btn small ghost" onClick={() => setPicked(new Set())}>Clear selection</button>
+            </div>
+          )}
           <table className="tbl data">
             <thead>
               <tr>
-                <th>No.</th><th>Line No.</th><th>Pipe Size</th><th>Deck Area</th><th>Insp. Point</th><th>Status</th>
+                <th><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th>No.</th><th>Line No.</th><th>Pipe Size</th><th>Deck Area</th><th>Insp. Point</th><th>Status</th>
                 {isFinal ? <><th>Nominal WT (mm)</th><th>Reference basis</th><th>Calculated WL</th></> : <><th>Measured Thk (mm)</th><th>Probe Used</th></>}
                 <th>Wall Loss (%)</th><th>Result text (if no %)</th><th>Classification</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
               </tr>
@@ -80,7 +97,8 @@ export default function DataManager({ project: p, update, toast, setView }) {
                 const calcMismatch = calc && calc.value !== null && wl !== null && Math.abs(calc.value - wl) > (p.criteria.calcTolerance ?? 2);
                 const restricted = r.status !== 'Completed';
                 return (
-                  <tr key={pt.id} className={`${restricted ? 'row-restricted' : ''} ${r.verified ? '' : 'row-unverified'}`}>
+                  <tr key={pt.id} className={`${restricted ? 'row-restricted' : ''} ${r.verified ? '' : 'row-unverified'} ${picked.has(pt.id) ? 'row-picked' : ''}`}>
+                    <td><input type="checkbox" checked={picked.has(pt.id)} onChange={() => pick(pt.id)} /></td>
                     <td className="nowrap">{i + 1}
                       <div className="mv"><button className="btn tiny ghost" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost" onClick={() => move(i, 1)}>▼</button></div>
                     </td>
