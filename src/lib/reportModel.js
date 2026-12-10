@@ -117,7 +117,7 @@ export async function buildReport(p, type) {
   if (!hidden.has('intro')) { H('intro'); paras(body, R(tx.intro)); }
   if (!hidden.has('objective')) { H('objective'); paras(body, R(tx.objective)); }
   if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); }
-  if (!hidden.has('conclusion')) { H('conclusion'); if (tx.conclusionIntro) paras(body, R(tx.conclusionIntro)); body.push({ t: 'bullets', items: (tx.conclusion || []).map(R) }); }
+  if (!hidden.has('conclusion')) { H('conclusion'); if (tx.conclusionIntro) paras(body, R(tx.conclusionIntro)); if ((tx.conclusion || []).length) body.push({ t: 'bullets', items: (tx.conclusion || []).map(R) }); if (modern) body.push(...frConclusion(p)); }
   if (body.length) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
 
   if (!hidden.has('equipment')) {
@@ -126,11 +126,14 @@ export async function buildReport(p, type) {
     if (modern) body.push(equipmentTable(p, tx));
     else body.push({ t: 'table', widths: [1, 2.6], body: eq.map(([a, b]) => [{ text: a, bold: true }, { text: b, bold: true }]), align: 'center', size: 9 });
     body.push({ t: 'spacer', h: 6 });
-    body.push(gridTable('Piping calibration block', tx.calibration));
+    body.push({ ...gridTable('Piping calibration block', tx.calibration), dense: modern });
     body.push({ t: 'spacer', h: 6 });
-    body.push(gridTable('Probe type - Reference dB', tx.probeRef, true));
+    body.push({ ...gridTable('Probe type - Reference dB', tx.probeRef, true), dense: modern });
     body.push({ t: 'spacer', h: 10 });
     if (modern) body.push({ t: 'subheading', text: 'CUPS indication classification' }, classificationTable(p));
+    if (modern) body.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Wall loss calculation' },
+      { t: 'callout', text: 'Wall loss (%) = [ (Nominal WT - Remaining WT) / Nominal WT ] x 100', fill: '#F5F7FA', color: NAVY },
+      { t: 'para', size: 8, color: '#475467', text: 'Nominal WT from the client line list / piping class; a verified reference thickness is used instead where recorded (marked *). Remaining WT as reported from the CUPS evaluation. Thickness to 2 decimal places. Values on a band boundary are not auto-classified; they are confirmed with the client.' }] });
     if (!modern) {
       paras(body, (tx.acceptance || []).map(R).join('\n\n'));
       body.push({ t: 'bullets', items: p.criteria.bands.map((b) => `${describeBand(b)}  :  ${b.label} Indication`), indent: 60 });
@@ -217,6 +220,38 @@ function equipmentTable(p, tx) {
     return [{ text: c[0] || PENDING, bold: true, color: c[0] ? NAVY : RED }, ...c.slice(1).map((v) => (v ? { text: v } : pend()))];
   });
   return { t: 'table', style: 'ledger', widths: [1.1, 1.2, 1.4, 1.4], header: [EQUIPMENT_HEAD.map((x) => ({ text: x }))], body: rows, align: 'left', size: 9, fullWidth: true };
+}
+
+// Modern FR conclusion, generated from the final data (reference sample 11.1-11.5).
+function frConclusion(p) {
+  const bands = p.criteria.bands;
+  const rows = p.points.map((pt) => ({ pt, r: p.final[pt.id], c: classify2(p, p.final[pt.id]) }));
+  const name = (x) => `${x.pt.lineNo || PENDING} ${compactPS(x.pt.point)}`;
+  const wlOf = (x) => parsePercent(x.r?.wallLoss);
+  const done = rows.filter((x) => ['band', 'none', 'unclassified'].includes(x.c.key));
+  const notDone = rows.filter((x) => !['band', 'none', 'unclassified'].includes(x.c.key));
+  const wls = done.map(wlOf).filter((v) => v !== null);
+  const count = (lab) => rows.filter((x) => x.c.key === 'band' && x.c.label === lab).length;
+  const out = [];
+  out.push({ t: 'subheading', text: 'Inspection completion' });
+  out.push({ t: 'bullets', items: [`${done.length} of ${rows.length} planned pipe supports were screened by CUPS.${notDone.length ? ` Not fully scanned: ${notDone.map(name).join(', ')}.` : ' No outstanding items.'}`] });
+  out.push({ t: 'subheading', text: 'General condition' });
+  const parts = [rows.filter((x) => x.c.key === 'none').length ? `${rows.filter((x) => x.c.key === 'none').length} no significant indication` : '', ...bands.map((b) => (count(b.label) ? `${count(b.label)} ${b.label}` : ''))].filter(Boolean);
+  out.push({ t: 'bullets', items: [wls.length ? `Wall loss from ${Math.min(...wls)}% to ${Math.max(...wls)}%: ${parts.join(', ')}.` : 'No wall loss values recorded yet (Pending Verification).'] });
+  const sig = rows.filter((x) => (x.c.key === 'band' && bands.findIndex((b) => b.label === x.c.label) > 0) || x.c.key === 'unclassified').sort((a, b) => (wlOf(b) ?? -1) - (wlOf(a) ?? -1));
+  if (sig.length) {
+    out.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Significant indications' }, { t: 'table', style: 'ledger', widths: [0.4, 1.8, 0.7, 0.9, 1.3], header: [['No', 'Line no.', 'Point', 'Wall loss', 'Classification'].map((t) => ({ text: t }))], body: sig.map((x) => {
+      const t = tone(p, x.c);
+      return [{ text: String(p.points.indexOf(x.pt) + 1).padStart(2, '0'), color: '#98A2B3' }, { text: x.pt.lineNo || PENDING, bold: true, color: NAVY }, { text: compactPS(x.pt.point) }, { text: wlOf(x) === null ? PENDING : `${wlOf(x)}%`, bold: true, color: t.fg }, { text: t.label, pill: t }];
+    }), align: 'left', size: 8.5, fullWidth: true }] });
+  } else out.push({ t: 'subheading', text: 'Significant indications' }, { t: 'bullets', items: [`No ${bands.slice(1).map((b) => b.label).join(' or ')} indications were found.`] });
+  out.push({ t: 'subheading', text: 'Recommended follow-up actions (for client decision)' });
+  const recs = [...bands].reverse().filter((b) => count(b.label)).map((b) => `${b.label} (${count(b.label)}): ${bandAction(b)}.`);
+  if (notDone.length) recs.push(`Not fully scanned (${notDone.length}): client to decide whether access improvement or another method is needed.`);
+  if (rows.some((x) => x.c.key === 'unclassified')) recs.push('Classification pending: confirm the classification of boundary values with the client.');
+  out.push({ t: 'bullets', items: recs.length ? recs : ['Continue routine monitoring at the next inspection opportunity.'] });
+  out.push({ t: 'callout', text: 'Limitations. Screening results only. No fitness-for-service, acceptance or rejection decision is made in this report.', fill: '#FFF8E6', color: '#5B4300' });
+  return out;
 }
 
 // Distribution of results by deck area (reference sample layout).
