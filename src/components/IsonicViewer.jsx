@@ -456,7 +456,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     <div className="page wide iso">
       <div className="page-head">
         <div><h1>{project ? 'ISONIC Interpretation' : 'ISONIC Viewer'}</h1><p className="muted">{project
-          ? <>Open the <code>.fmp</code> files, click the indication, enter the result and press <b>Save to results table</b>. The result goes into the preliminary results table and the picture becomes the CUPS scan image of that pipe support.</>
+          ? <>Open the <code>.fmp</code> files, click the indication, enter the result and press <b>Confirm defect</b>. The result goes into the preliminary results table and the picture becomes the CUPS scan image of that pipe support.</>
           : <>Open ISONIC <code>.fmp</code> files, click the indication, type the label and download the picture. Open a project to save results into its report.</>}</p></div>
         <div className="row gap">
           <FileButton className="btn primary" accept=".fmp" multiple onFiles={load}>Open .fmp files</FileButton>
@@ -563,7 +563,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                   {!mark && form.status === 'Completed' && <div className="muted tiny-t" style={{ marginTop: 4 }}>Mark the indication first.</div>}
                   {preview && <img className="iso-preview" src={preview} alt="Report image preview" />}
                   <div className="row gap wrap" style={{ marginTop: 10 }}>
-                    {project && <button className="btn primary" disabled={saving} onClick={saveInterp}>{saving ? 'Saving…' : entryOf(rec)?.interp ? 'Update results table' : 'Save to results table'}</button>}
+                    {project && <button className="btn primary" disabled={saving} onClick={saveInterp}>{saving ? 'Saving…' : entryOf(rec)?.interp ? '✓ Update confirmed defect' : '✓ Confirm defect → Results table'}</button>}
                     <button className="btn" onClick={downloadPng}>⬇ Download PNG</button>
                     {project && <button className="btn ghost danger" onClick={removeFile}>Remove file</button>}
                     {!project && <span className="muted small">Open a project to save results into its report.</span>}
