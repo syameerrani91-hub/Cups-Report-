@@ -98,7 +98,7 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
   return (
     <div className="page full">
       <div className="page-head">
-        <div><h1>Report Preview & Export</h1><p className="muted">Edit text and sections on the left; the preview on the right is the exact PDF that will be exported. Tables come from Inspection Data, images from Photos & Scans.</p></div>
+        <div><h1>Report Preview & Export</h1><p className="muted">Edit text and sections on the left; the preview on the right is the exact PDF that will be exported. Tables come from the Results Table, images from Photos & CUPS Scans.</p></div>
         <div className="tabs big">
           <button className={type === 'PR' ? 'on' : ''} onClick={() => setType('PR')}>Preliminary Report</button>
           <button className={type === 'FR' ? 'on' : ''} disabled={!p.finalCreated} title={p.finalCreated ? '' : 'Create the final dataset in PR → FR Comparison first'} onClick={() => setType('FR')}>Final Report</button>

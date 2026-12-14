@@ -358,7 +358,8 @@ function prStatus(p, ri) {
   const unc = list((c) => c.key === 'unclassified');
   if (unc.length) remarks.push(`Classification pending verification (${unc.length}): ${unc.map((pt) => name(pt) + wl(pt)).join(', ')}.`);
   if (out.length) remarks.push(`Not fully scanned (${out.length}): ${out.map(name).join(', ')}.`);
-  if (!remarks.length) remarks.push('No significant indications were recorded.');
+  if (!p.points.length) remarks.push('No inspection records yet (Pending Verification).');
+  else if (!remarks.length) remarks.push('No significant indications were recorded.');
   const kv = (k, v) => [{ text: k, bold: true, color: NAVY }, typeof v === 'string' ? { text: v } : v];
   return [
     { t: 'heading', text: 'Remarks and Report Status' },
@@ -623,7 +624,8 @@ function dashboard(p, ds, withLegend, compact) {
   const high = bands.slice(1).map((b) => b.label);
   const nHigh = findings.filter((f) => f.c.key === 'band' || f.c.key === 'unclassified').length;
   const nRes = cnt.restricted + cnt.notinsp;
-  out.push({ t: 'callout', text: nHigh
+  if (!p.points.length) out.push({ t: 'callout', text: 'No pipe supports entered yet - results Pending Verification.', fill: '#FDECEC', color: '#C00000' });
+  else out.push({ t: 'callout', text: nHigh
     ? `${nHigh} pipe support${nHigh > 1 ? 's' : ''} need${nHigh > 1 ? '' : 's'} attention (${high.join(' / ')} indication${cnt.unclassified ? ' or classification pending' : ''}).${nRes ? ` ${nRes} could not be fully scanned.` : ''}`
     : `No ${high.join(' or ')} indications were found.${nRes ? ` ${nRes} pipe support${nRes > 1 ? 's' : ''} could not be fully scanned.` : ''}`, fill: nHigh ? '#FFF4E5' : '#E8F5E9', color: nHigh ? '#8A4B00' : '#1B5E20' });
 

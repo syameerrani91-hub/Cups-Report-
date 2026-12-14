@@ -65,7 +65,7 @@ export default function UploadCentre({ project: p, update, toast, setView }) {
   return (
     <div className="page">
       <div className="page-head">
-        <div><h1>Data Upload Centre</h1><p className="muted">Drop inspection spreadsheets, PDF/Word reports, photographs and CUPS scan images together. Extracted data is shown for verification - nothing enters the report until you import it.</p></div>
+        <div><h1>Import Excel / PDF</h1><p className="muted">Drop inspection spreadsheets, PDF/Word reports, photographs and CUPS scan images together. Extracted data is shown for verification - nothing enters the report until you import it.</p></div>
         <Field label="Uploaded images are">
           <Select value={imageMode} onChange={setImageMode} options={[{ value: 'auto', label: 'Auto-detect (file name)' }, { value: 'photo', label: 'Inspection photographs' }, { value: 'scan', label: 'CUPS scan images' }]} />
         </Field>
@@ -251,7 +251,7 @@ function ReviewPanel({ it, p, update, toast, setView, addImage }) {
           {!hasId && <div className="notice warn">Map at least "Line No." and "Inspection Point" columns to import.</div>}
           <div className="row gap mt">
             <button className="btn primary" disabled={!hasId || !rows.length} onClick={doImport}>Import {rows.length} record(s) into {target === 'final' ? 'Final' : 'Preliminary'} dataset</button>
-            {result && <button className="btn" onClick={() => setView('data')}>Open Inspection Data →</button>}
+            {result && <button className="btn" onClick={() => setView('data')}>Open Results Table →</button>}
           </div>
           {result && (
             <div className="notice ok mt">
@@ -261,7 +261,7 @@ function ReviewPanel({ it, p, update, toast, setView, addImage }) {
           )}
         </div>
       ) : (
-        <div className="notice">No inspection table could be recognised in this file. The text is available below; enter data manually in Inspection Data if needed.</div>
+        <div className="notice">No inspection table could be recognised in this file. The text is available below; enter data manually in the Results Table if needed.</div>
       )}
 
       {r.kind === 'pdf' && (

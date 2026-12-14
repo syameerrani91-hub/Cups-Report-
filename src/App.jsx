@@ -32,7 +32,7 @@ const NAV = [
   { key: 'photos', label: 'Photos & CUPS Scans', n: '4' },
   { key: 'compare', label: 'PR → FR Comparison', n: '5' },
   { key: 'qc', label: 'QC Validation', n: '6' },
-  { key: 'report', label: 'Report Preview & Export', n: '7' },
+  { key: 'report', label: 'Report & Export', n: '7' },
   { key: 'upload', label: 'Import Excel / PDF', n: '⇪' },
 ];
 
