@@ -165,3 +165,25 @@ export function useToast() {
   const node = msg ? <div className={`toast toast-${msg.kind}`} onClick={() => setMsg(null)}>{msg.text}</div> : null;
   return [show, node];
 }
+
+// Simple line icons (24px viewbox) for the sidebar.
+const ICONS = {
+  dashboard: 'M4 4h7v7H4zM13 4h7v4h-7zM13 10h7v10h-7zM4 13h7v7H4z',
+  project: 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6',
+  isonic: 'M3 12h3l2-6 4 12 3-8 2 2h4',
+  data: 'M4 5h16v14H4zM4 10h16M4 15h16M10 5v14',
+  photos: 'M4 7h4l2-2h4l2 2h4v12H4zM12 16.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7z',
+  compare: 'M7 7h11l-3-3M17 17H6l3 3',
+  qc: 'M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6zM9 12l2 2 4-4',
+  report: 'M6 3h9l4 4v14H6zM9 12h7M9 16h5M9 8h3',
+  upload: 'M12 16V4M7 9l5-5 5 5M4 20h16',
+  id: 'M4 6h16v12H4zM8 10h4M8 14h8M16 10h.01',
+  calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  scope: 'M12 3a9 9 0 100 18 9 9 0 000-18zM12 8a4 4 0 100 8 4 4 0 000-8zM12 11.5v1',
+  tool: 'M14 6l4 4-9 9H5v-4zM12 8l4 4',
+  sign: 'M4 18c3-6 5-9 7-9s0 6 2 6 3-3 4-3 1 2 3 2M4 21h16',
+  image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15 9h.01',
+};
+export const Icon = ({ k, size = 16 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONS[k] || ICONS.project} /></svg>
+);

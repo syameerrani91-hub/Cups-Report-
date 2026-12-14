@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { listProjects, saveProject, getProject } from './lib/db.js';
 import { runQC } from './lib/qc.js';
-import { useToast } from './components/ui.jsx';
+import { useToast, Icon } from './components/ui.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import ProjectForm from './components/ProjectForm.jsx';
 import UploadCentre from './components/UploadCentre.jsx';
@@ -13,6 +13,17 @@ import ReportStudio from './components/ReportStudio.jsx';
 import IsonicViewer from './components/IsonicViewer.jsx';
 import { projectActions } from './lib/projectActions.js';
 import { stats } from './lib/model.js';
+
+// A step counts as done when the data it produces exists (shown as a tick in the sidebar).
+const stepDone = (p, k) => {
+  if (!p) return false;
+  if (k === 'project') return !!(p.info.projectNo && p.info.clientName && p.info.platform);
+  if (k === 'isonic') return (p.isonic || []).some((e) => e.interp);
+  if (k === 'data') return p.points.length > 0;
+  if (k === 'photos') return (p.photos || []).length > 0;
+  if (k === 'compare') return !!p.finalCreated;
+  return false;
+};
 
 const NAV = [
   { key: 'project', label: 'Project Information', n: '1' },
@@ -90,11 +101,11 @@ export default function App() {
     <div className="app">
       <aside className="sidebar">
         <div className="brand" onClick={close} title="Back to dashboard">
-          <div className="brand-mark">CUPS</div>
-          <div><div className="brand-title">Inspection Report Studio</div><div className="brand-sub">Corrosion Under Pipe Support</div></div>
+          <div className="brand-mark"><Icon k="isonic" size={20} /></div>
+          <div><div className="brand-title">CUPS Report Studio</div><div className="brand-sub">Corrosion Under Pipe Support</div></div>
         </div>
         <nav>
-          <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
+          <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-ic"><Icon k="dashboard" /></span>Dashboard</button>
           <div className="side-sec">
             <span>Projects <span className="side-count">{projects.length}</span></span>
             <button className="side-add" title="New project" onClick={acts.create}>+</button>
@@ -109,7 +120,7 @@ export default function App() {
               return (
                 <div key={x.id} className={`side-proj ${on ? 'on' : ''}`}>
                   <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
-                    <span className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} />
+                    <span className="side-av">{String(x.info.clientName || x.info.projectNo || 'P').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'P'}<i className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} /></span>
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div className="side-proj-no">{x.info.projectNo || 'Untitled project'}</div>
                       <div className="side-proj-sub">{[x.info.platform, `${st.total} PS`, st.severe ? `${st.severe} severe` : ''].filter(Boolean).join(' · ')}</div>
@@ -125,12 +136,18 @@ export default function App() {
                   )}
                   {on && (
                     <div className="side-steps">
-                      {NAV.map((n) => (
-                        <button key={n.key} className={`nav-item sub ${view === n.key ? 'active' : ''}`} onClick={() => setView(n.key)}>
-                          <span className="nav-n">{n.n}</span>{n.label}
-                          {n.key === 'qc' && qcNav && <QcPill t={qcNav.t} r={qcNav.r} />}
-                        </button>
-                      ))}
+                      {NAV.filter((n) => n.key !== 'upload').map((n) => {
+                        const done = stepDone(project, n.key);
+                        return (
+                          <button key={n.key} className={`nav-item sub step ${view === n.key ? 'active' : ''} ${done ? 'done' : ''}`} onClick={() => setView(n.key)}>
+                            <span className="step-n">{done && view !== n.key ? '✓' : n.n}</span>
+                            <span className="step-ic"><Icon k={n.key} size={15} /></span>
+                            <span className="step-l">{n.label}</span>
+                            {n.key === 'qc' && qcNav && <QcPill t={qcNav.t} r={qcNav.r} />}
+                          </button>
+                        );
+                      })}
+                      <button className={`nav-item sub util ${view === 'upload' ? 'active' : ''}`} onClick={() => setView('upload')}><span className="step-ic"><Icon k="upload" size={15} /></span>Import Excel / PDF</button>
                     </div>
                   )}
                 </div>
