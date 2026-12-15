@@ -191,7 +191,7 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.font = font(20); ctx.fillStyle = MUTED; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (let i = 0; i <= 4; i++) { const py = by + bh - (i / 4) * bh; if (i > 0 && i < 4) { ctx.beginPath(); ctx.moveTo(bx, py); ctx.lineTo(bx + bw, py); ctx.stroke(); } ctx.fillText(String(Math.round(i * stepY)), bx - 12, py); }
   ctx.save(); ctx.translate(bx - 80, by + bh / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'center'; ctx.font = font(20, true); ctx.fillStyle = INK;
-  ctx.fillText(rngY ? 'Y  (mm, ahead)' : 'Y  (sample)', 0, 0); ctx.restore();
+  ctx.fillText('Y  -  Range (mm)', 0, 0); ctx.restore();
   ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.strokeRect(bx, by, bw, bh);
   // colour scale
   const sx = bx + bw + 40, sw = 22;
@@ -233,11 +233,11 @@ function renderSnapshot(rec, mark, label, opts) {
   drawAScan(ctx, rec, s, ax, ay, aw, ah, { ...opts, cursor: mark ? k : null });
   ctx.strokeStyle = LINE; ctx.lineWidth = 2; ctx.strokeRect(ax, ay, aw, ah);
   ctx.fillStyle = MUTED; ctx.font = font(18); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.fillText(rngY ? 'Y  (mm, ahead)' : 'Y  (sample)', ax + aw / 2, ay + ah + 10);
+  ctx.fillText('Y  -  Range (mm)', ax + aw / 2, ay + ah + 10);
   if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
   const raw = value(rec, s, k);
-  const chips = [['X', fmtL(rec, s)], ['Y', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
+  const chips = [['X', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
   const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
   chips.forEach(([kk, vv], i) => {
     const y = ay + i * (ch + gap);
