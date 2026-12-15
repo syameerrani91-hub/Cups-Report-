@@ -24,7 +24,6 @@ export const PR_SECTIONS = [
 export const FR_SECTIONS = [
   { key: 'cover', label: 'Cover page' },
   { key: 'revision', label: 'Revision status / summary of changes' },
-  { key: 'doccontrol', label: 'Document control (Modern)' },
   { key: 'toc', label: 'Table of contents' },
   { key: 'exec', label: '1.0 Executive Summary' },
   { key: 'intro', label: '2.0 Introduction' },

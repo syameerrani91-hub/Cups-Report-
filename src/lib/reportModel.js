@@ -99,7 +99,6 @@ export async function buildReport(p, type) {
   const num = {}; numbered.forEach((s, i) => { num[s.key] = `${i + 1}.0`; });
   const title = (k) => (modern && k === 'equipment' ? 'Equipment' : FR_SECTIONS.find((s) => s.key === k).label.replace(/^\d+\.0\s*/, '').replace(' (per pipe support)', '')); // Modern: equipment only, no acceptance criteria (user request)
 
-  if (modern && !hidden.has('doccontrol')) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: docControl(p, ri, tx, R) });
 
   if (!hidden.has('toc')) {
     const rows = [];
@@ -239,23 +238,6 @@ function ledgerGrid(g, R, widths, emptyText) {
   return { t: 'table', style: 'ledger', widths: widths || head.map(() => 1), header: [head.map((h) => ({ text: h }))], body, align: 'left', size: 8.5, fullWidth: true };
 }
 
-function docControl(p, ri, tx, R) {
-  const kv = (k, v) => [{ text: k, bold: true, color: NAVY }, v ? { text: v } : pend()];
-  const period = p.info.startDate && p.info.endDate ? `${longDate(p.info.startDate)} - ${longDate(p.info.endDate)}` : '';
-  const revs = (tx.revisions || []).filter((r) => r.some((x) => String(x || '').trim()));
-  return [
-    { t: 'heading', text: 'Document Control' },
-    { t: 'subheading', text: 'Document information' },
-    { t: 'table', style: 'ledger', widths: [1.3, 3], header: [[{ text: 'Item' }, { text: 'Detail' }]], body: [
-      kv('Document title', `Final Inspection Report - ${p.info.technique || 'Corrosion Under Pipe Support (CUPS)'}${p.info.scopeTitle ? ` on ${p.info.scopeTitle}` : ''}`),
-      kv('Report number', ri.reportNo), kv('Client', p.info.clientName), kv('Facility', p.info.platform), kv('Inspection period', period),
-      kv('Related report', p.info.pr?.reportNo ? `${p.info.pr.reportNo} (Preliminary)` : ''),
-      kv('Current revision', ri.revision),
-    ], align: 'left', size: 9, fullWidth: true },
-    { t: 'subheading', text: 'Revision history' },
-    ledgerGrid([['Rev.', 'Revised paragraphs', 'Description', 'Reason'], ...revs], R, [0.5, 1.2, 1.8, 1.5]),
-  ];
-}
 
 // Personnel grid; when none entered, list the report's prepared/reviewed signers (qualification details pending).
 function personnelGrid(p, tx) {
