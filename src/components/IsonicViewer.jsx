@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Card, FileButton } from './ui.jsx';
-import { parseFmp, toFSH, dbVsCurve, value } from '../lib/fmp.js';
+import { parseFmp, toFSH, toDAC, value } from '../lib/fmp.js';
 import { dirLabel, sha256, imageSize } from '../lib/images.js';
 import { putBlob, getBlob, deleteBlob } from '../lib/db.js';
 import { uid, addPoint, STATUSES } from '../lib/model.js';
@@ -25,6 +25,8 @@ const PALETTES = { isonic: ISONIC, jet: JET, grey: GREY };
 const lut = (pal) => Array.from({ length: 256 }, (_, i) => (PALETTES[pal] || ISONIC)(i / 255));
 
 const fmtH = (raw, g = 1) => (raw >= 1023 ? '> 200%' : `${(toFSH(raw) * g).toFixed(1)}%`);
+// H relative to the DAC curve (DAC = 100%). A saturated sample (1023) is shown as at least that value.
+const fmtDac = (rec, raw, k) => { const d = toDAC(raw, rec.curve?.[k]); return d === null ? '- % DAC' : `${raw >= 1023 ? '≥ ' : ''}${d.toFixed(1)}% DAC`; };
 const scanMm = (rec, s) => (rec.header.range > 0 ? ((s + 0.5) / rec.scans) * rec.header.range : null);
 const fmtL = (rec, s) => { const mm = scanMm(rec, s); return mm === null ? `A-scan ${s}` : `${mm.toFixed(2)} mm`; };
 // Distance ahead of the probe (along the A-scan / sound path). Needs the
@@ -142,6 +144,10 @@ function drawAScan(ctx, rec, s, x, y, w, h, { gainDb, showCurve, cursor }) {
       if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
     }
     ctx.strokeStyle = '#3B4A63'; ctx.lineWidth = Math.max(1, w / 600); ctx.stroke();
+    const k0 = Math.round(rec.samples * 0.82), vy = y + h - (Math.min(100, toFSH(rec.curve[k0]) * g) / 100) * h;
+    const fs = Math.max(10, Math.round(w / 70)); ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
+    ctx.fillStyle = '#3B4A63'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillText('DAC 100%', x + ((k0 + 0.5) / rec.samples) * w, Math.max(y + fs + 2, vy - 4));
   }
   if (cursor !== null && cursor !== undefined) {
     const px = x + ((cursor + 0.5) / rec.samples) * w;
@@ -241,7 +247,7 @@ function renderSnapshot(rec, mark, label, opts) {
   if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
   const raw = value(rec, s, k);
-  const chips = [['X', fmtL(rec, s)], ['Y', fmtA(rec, k, opts.range)], ['Amplitude H', fmtH(raw)]]; // no dB chip (user request)
+  const chips = [['X', fmtL(rec, s)], ['Y', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
   const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
   chips.forEach(([kk, vv], i) => {
     const y = ay + i * (ch + gap);
@@ -252,7 +258,7 @@ function renderSnapshot(rec, mark, label, opts) {
   });
   // footer
   ctx.fillStyle = MUTED; ctx.font = font(17); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
-  ctx.fillText(`Display gain ${opts.gainDb > 0 ? '+' : ''}${opts.gainDb} dB  ·  colour full scale ${opts.fullScale}% FSH${opts.range ? `  ·  Y range ${opts.range} mm` : ''}  ·  H is the recorded value`, ax, H - 22);
+  ctx.fillText(`Display gain ${opts.gainDb > 0 ? '+' : ''}${opts.gainDb} dB  ·  colour full scale ${opts.fullScale}% FSH${opts.range ? `  ·  Y range ${opts.range} mm` : ''}  ·  H = % of DAC curve (DAC = 100%)`, ax, H - 22);
   return c;
 }
 
@@ -404,14 +410,14 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const clickA = (e) => { setMark({ s: scan, k: snap(rec, scan, posA(e), 4) }); };
 
   const readout = rec && hover ? (() => {
-    const v = value(rec, hover.s, hover.k); const db = dbVsCurve(v, rec.curve[hover.k]);
-    return `X = ${fmtL(rec, hover.s)} · Y = ${fmtA(rec, hover.k, range)}${range ? '' : ' (enter A-scan range for mm)'} · H = ${fmtH(v)}${db !== null ? ` · ΔVC = ${db.toFixed(1)} dB` : ''}`;
+    const v = value(rec, hover.s, hover.k);
+    return `X = ${fmtL(rec, hover.s)} · Y = ${fmtA(rec, hover.k, range)}${range ? '' : ' (enter A-scan range for mm)'} · H = ${fmtDac(rec, v, hover.k)} (${fmtH(v)} FSH)`;
   })() : 'Click the indication on the B-scan (or on the A-scan) to mark it. Hover to read values.';
 
   const markInfo = useMemo(() => {
     if (!rec || !mark) return null;
     const raw = value(rec, mark.s, mark.k);
-    return { L: fmtL(rec, mark.s), A: fmtA(rec, mark.k, range), H: fmtH(raw), dvc: dbVsCurve(raw, rec.curve[mark.k]), k: mark.k };
+    return { L: fmtL(rec, mark.s), A: fmtA(rec, mark.k, range), H: fmtDac(rec, raw, mark.k), fsh: fmtH(raw), k: mark.k };
   }, [rec, mark, range]);
 
   const fileBase = (r) => r.fileName.replace(/\.+fmp$/i, '').replace(/\.+$/, '');
@@ -512,14 +518,14 @@ export default function IsonicViewer({ project, update, toast, setView }) {
             <div className="iso-meta">
               <Meta k="Line" v={rec.line || '—'} /><Meta k="Pipe support" v={rec.ps || '—'} /><Meta k="Direction" v={dirLabel(rec.direction) || '—'} />
               <Meta k="Date" v={rec.date || '—'} /><Meta k="Operator" v={rec.operator || '—'} /><Meta k="Scan length" v={rec.header.range > 0 ? `${rec.header.range} mm` : '—'} />
-              <Meta k="Marked indication" v={markInfo ? `H = ${markInfo.H}` : 'Click the B-scan'} sub={markInfo ? `X = ${markInfo.L} · Y = ${markInfo.A} · ΔVC = ${markInfo.dvc === null ? '-' : `${markInfo.dvc.toFixed(1)} dB`}` : 'to mark the indication'} hl />
+              <Meta k="Marked indication" v={markInfo ? `H = ${markInfo.H}` : 'Click the B-scan'} sub={markInfo ? `X = ${markInfo.L} · Y = ${markInfo.A} · ${markInfo.fsh} FSH` : 'to mark the indication'} hl />
             </div>
 
             <div className="iso-tools">
               <label>Display gain <b>{gainDb >= 0 ? '+' : ''}{gainDb} dB</b><input type="range" min={-12} max={24} step={1} value={gainDb} onChange={(e) => setGain(+e.target.value)} /></label>
               <label>Colour full scale <b>{fullScale}% FSH</b><input type="range" min={5} max={100} step={5} value={fullScale} onChange={(e) => setFull(+e.target.value)} /></label>
               <label>Palette<select value={pal} onChange={(e) => setPal(e.target.value)}><option value="isonic">ISONIC</option><option value="jet">Rainbow</option><option value="grey">Greyscale</option></select></label>
-              <label className="chk"><input type="checkbox" checked={showCurve} onChange={(e) => setShowCurve(e.target.checked)} />Reference curve</label>
+              <label className="chk"><input type="checkbox" checked={showCurve} onChange={(e) => setShowCurve(e.target.checked)} />DAC curve (100%)</label>
               <label title="Read the A-scan range off the ISONIC screen (the distance covered by the A-scan). Used for the 'ahead' distances.">A-scan range (mm)<input className="iso-range" value={rangeTxt} onChange={(e) => setRange(e.target.value)} placeholder="from ISONIC screen" /></label>
             </div>
             <div className="iso-toolbar">
@@ -593,7 +599,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 </Card>
               </div>
             </div>
-            <p className="muted tiny-t">H in %FSH = recorded value × 100 / 511 (ISONIC scaling; 1023 shows as "&gt; 200%"). ΔVC = dB relative to the reference curve stored in the file. X (left-right, along the scan) uses the scan length from the file header; Y (ahead, along the A-scan) uses the A-scan range you enter, scaled over the 400 samples. Display gain and colour scale change the picture only; H and ΔVC are always the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
+            <p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) uses the scan length from the file header; Y (ahead, along the A-scan) uses the A-scan range you enter, scaled over the 400 samples. Display gain and colour scale change the picture only; H is always from the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
           </div>
         </div>
       )}

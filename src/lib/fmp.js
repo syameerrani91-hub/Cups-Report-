@@ -11,6 +11,8 @@ import { parseIsonicName } from './images.js';
 
 export const SAMPLES = 400;
 export const toFSH = (raw) => (raw * 100) / 511;
+// Amplitude as % of the DAC (reference) curve at that sample: DAC = 100%.
+export const toDAC = (raw, ref) => (raw > 0 && ref > 0 ? (raw / ref) * 100 : null);
 export const dbVsCurve = (raw, ref) => (raw > 0 && ref > 0 ? 20 * Math.log10(raw / ref) : null);
 
 async function inflateRaw(bytes) {
