@@ -574,7 +574,6 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                     <canvas ref={bRef} className="iso-b" onMouseMove={(e) => { const [s, k] = posB(e); setHover({ s, k }); }} onClick={clickB} onMouseLeave={() => setHover(null)} />
                   </div>
                   <div className="iso-x"><span>0</span><span>{rec.header.range > 0 ? `${Math.round(rec.header.range / 2)}` : Math.round(rec.scans / 2)}</span><span>{rec.header.range > 0 ? `${rec.header.range} mm` : rec.scans}</span></div>
-                  <div className="iso-scale"><span>0%</span><div className={`iso-bar ${pal}`} /><span>{fullScale}% FSH</span></div>
                 </Card>
                 <Card title={<span>A-scan · X = {fmtL(rec, scan)}</span>}
                   actions={<div className="row gap"><button className="btn small ghost" onClick={() => setScan(Math.max(0, scan - 1))}>◀</button><button className="btn small ghost" onClick={() => setScan(Math.min(rec.scans - 1, scan + 1))}>▶</button></div>} className="iso-card">
