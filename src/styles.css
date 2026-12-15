@@ -298,8 +298,8 @@ input.req { border-color: var(--red); background: #fff8f8; }
 .iso-plot { display: grid; grid-template-columns: 38px 1fr; }
 .iso-y { display: flex; flex-direction: column; justify-content: space-between; font-size: 10.5px; color: var(--grey-4); text-align: right; padding-right: 6px; }
 .iso-x { display: flex; justify-content: space-between; font-size: 10.5px; color: var(--grey-4); margin-left: 38px; margin-top: 2px; }
-.iso-b { width: 100%; height: auto; aspect-ratio: 1.38 / 1; border-radius: 6px; cursor: crosshair; display: block; }
-.iso-a { width: 100%; height: auto; aspect-ratio: 2.14 / 1; border-radius: 6px; cursor: crosshair; display: block; }
+.iso-b { width: 100%; height: auto; aspect-ratio: 1.13 / 1; border-radius: 6px; cursor: crosshair; display: block; }
+.iso-a { width: 100%; height: auto; aspect-ratio: 1.52 / 1; border-radius: 6px; cursor: crosshair; display: block; }
 .iso-scale { display: flex; align-items: center; gap: 8px; font-size: 10.5px; color: var(--grey-4); margin: 8px 0 0 38px; }
 .iso-bar { height: 8px; width: 220px; border-radius: 4px; }
 .iso-bar.jet { background: linear-gradient(90deg, #00007f, #0000ff, #00ffff, #7fff7f, #ffff00, #ff0000, #7f0000); }
