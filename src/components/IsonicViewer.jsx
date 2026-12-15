@@ -79,6 +79,26 @@ function drawMeasure(ctx, rec, meas, x, y, w, h, range, scale = 1) {
   ctx.restore();
 }
 
+// X / Y rulers: dashed lines from the point down to the X axis and across to
+// the Y axis, each with its value tag (mm when known).
+function axisGuides(ctx, rec, pt, w, h, range, col) {
+  const [x, y] = bxy(rec, pt.s, pt.k, 0, 0, w, h);
+  ctx.save();
+  ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
+  ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, h); ctx.moveTo(x, y); ctx.lineTo(0, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  ctx.font = 'bold 11px Roboto, Arial, sans-serif'; ctx.textBaseline = 'middle';
+  const tag = (t, tx, ty, align) => {
+    const tw = ctx.measureText(t).width + 12, th = 18;
+    let lx = align === 'center' ? tx - tw / 2 : tx; lx = Math.max(2, Math.min(w - tw - 2, lx));
+    const ly = Math.max(2, Math.min(h - th - 2, ty - th / 2));
+    ctx.fillStyle = col; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(lx, ly, tw, th, 4); else ctx.rect(lx, ly, tw, th); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(t, lx + 6, ly + th / 2 + 0.5);
+  };
+  tag(`X ${fmtL(rec, pt.s)}`, x, h - 11, 'center');
+  tag(`Y ${fmtA(rec, pt.k, range)}`, 2, y, 'left');
+  ctx.restore();
+}
+
 // Strongest sample within +-win of k in A-scan s (snaps a click onto the echo).
 function snap(rec, s, k, win = 8) {
   let best = k, bv = -1;
@@ -343,10 +363,8 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       ctx.strokeStyle = '#FFFF00'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.stroke();
     }
     drawMeasure(ctx, rec, meas, 0, 0, w, h, range);
-    if (hover) {
-      const [, hy] = bxy(rec, 0, hover.k, 0, 0, w, h);
-      ctx.strokeStyle = '#00000055'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, hy); ctx.lineTo(w, hy); ctx.stroke(); ctx.setLineDash([]);
-    }
+    if (mark) axisGuides(ctx, rec, mark, w, h, range, '#13294B');
+    if (hover && !(mark && hover.s === mark.s && hover.k === mark.k)) axisGuides(ctx, rec, hover, w, h, range, '#475467');
   }, [rec, scan, mark, gainDb, pal, fullScale, hover, meas, range]); // eslint-disable-line
 
   useEffect(() => {
@@ -357,8 +375,11 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (mark && mark.s === scan) {
       const [px, py] = axy(rec, scan, mark.k, 0, 0, w, h, Math.pow(10, gainDb / 20));
       ctx.fillStyle = '#FFD600'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#13294B'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, h); ctx.stroke(); ctx.setLineDash([]);
+      ctx.font = 'bold 11px Roboto, Arial, sans-serif'; const t = `Y ${fmtA(rec, mark.k, range)}`; const tw = ctx.measureText(t).width + 12;
+      const lx = Math.max(2, Math.min(w - tw - 2, px - tw / 2)); ctx.fillStyle = '#13294B'; ctx.fillRect(lx, h - 20, tw, 18); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t, lx + 6, h - 11); ctx.restore();
     }
-  }, [rec, scan, mark, gainDb, showCurve, hover]);
+  }, [rec, scan, mark, gainDb, showCurve, hover, range]);
 
   // live preview of the report image
   useEffect(() => {
@@ -384,7 +405,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
 
   const readout = rec && hover ? (() => {
     const v = value(rec, hover.s, hover.k); const db = dbVsCurve(v, rec.curve[hover.k]);
-    return `X = ${fmtL(rec, hover.s)} · Y = ${fmtA(rec, hover.k, range)} · H = ${fmtH(v)}${db !== null ? ` · ΔVC = ${db.toFixed(1)} dB` : ''}`;
+    return `X = ${fmtL(rec, hover.s)} · Y = ${fmtA(rec, hover.k, range)}${range ? '' : ' (enter A-scan range for mm)'} · H = ${fmtH(v)}${db !== null ? ` · ΔVC = ${db.toFixed(1)} dB` : ''}`;
   })() : 'Click the indication on the B-scan (or on the A-scan) to mark it. Hover to read values.';
 
   const markInfo = useMemo(() => {
@@ -509,7 +530,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
               </div>
               {tool === 'bottom' && <span className="small">{meas && meas.fromBottom ? <><b>Y = {fmtA(rec, meas.a.k, range)} from bottom</b> <span className="muted">at X = {fmtL(rec, meas.a.s)} · click again to move</span></> : 'Click the point on the B-scan - measured straight up from the bottom (0)'}</span>}
               {tool === 'measure' && <span className="small">{!meas ? 'Click the first point on the B-scan' : !meas.b ? 'Click the second point' : <><b>{fmtMeas(measure(rec, meas.a, meas.b, range))}</b> <span className="muted">· click again to start a new measurement</span></>}</span>}
-              {tool !== 'mark' && !range && <span className="badge badge-amber">Enter the A-scan range to get "ahead" in mm</span>}
+              {!range && <span className="badge badge-amber">Enter the A-scan range (mm) to show Y in mm</span>}
               {meas && <button className="btn small ghost" onClick={() => setMeas(null)}>Clear measurement</button>}
             </div>
 
@@ -526,6 +547,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 <Card title={<span>A-scan · X = {fmtL(rec, scan)}</span>}
                   actions={<div className="row gap"><button className="btn small ghost" onClick={() => setScan(Math.max(0, scan - 1))}>◀</button><button className="btn small ghost" onClick={() => setScan(Math.min(rec.scans - 1, scan + 1))}>▶</button></div>} className="iso-card">
                   <canvas ref={aRef} className="iso-a" onMouseMove={(e) => setHover({ s: scan, k: posA(e) })} onClick={clickA} onMouseLeave={() => setHover(null)} />
+                  <div className="iso-x"><span>0</span><span>Y {range ? `${Math.round(range / 2)} mm` : `sample ${rec.samples / 2}`}</span><span>{range ? `${range} mm` : rec.samples}</span></div>
                 </Card>
                 <div className="iso-readout">{readout}</div>
               </div>
