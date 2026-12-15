@@ -252,7 +252,7 @@ function renderSnapshot(rec, mark, label, opts) {
   return c;
 }
 
-const blankInterp = () => ({ pointId: '', status: 'Completed', pipeSize: '', nominalWT: '', measuredThk: '', wallLoss: '' });
+const blankInterp = () => ({ pointId: '', status: 'Completed', pipeSize: '', wallLossMm: '', nominalWT: '', measuredThk: '', wallLoss: '' });
 
 export default function IsonicViewer({ project, update, toast, setView }) {
   const [recs, setRecs] = useState([]);
@@ -278,11 +278,15 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     setForm((f0) => {
       const f = { ...f0, ...patch };
       const num = (v) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
+      if (src === 'wlmm') { const m = num(f.wallLossMm), n0 = num(f.nominalWT); if (m !== null && n0 > 0) { f.measuredThk = (n0 - m).toFixed(2); driver.current = 'thk'; src = 'thk'; } }
       const nom = num(f.nominalWT), wl = num(f.wallLoss), thk = num(f.measuredThk);
       if (f.status === 'Completed' && nom > 0) {
         if (driver.current === 'wl' && wl !== null && (src === 'wl' || src === 'nom')) f.measuredThk = (nom * (1 - wl / 100)).toFixed(2);
         if (driver.current === 'thk' && thk !== null && (src === 'thk' || src === 'nom')) { f.wallLoss = (((nom - thk) / nom) * 100).toFixed(2); wlAuto.current = false; }
       }
+      // wall loss in mm = Nominal - Measured (kept as typed while the operator edits it)
+      const t2 = num(f.measuredThk);
+      if (patch.wallLossMm === undefined) f.wallLossMm = nom > 0 && t2 !== null ? (nom - t2).toFixed(2) : f.wallLossMm || '';
       if (labelAuto.current && f.status === 'Completed') {
         const w = num(f.wallLoss);
         setLabel(w === null ? '' : w <= 0 ? 'No Wall Loss Noted' : `${w.toFixed(2)}% Wall Loss Noted`);
@@ -317,7 +321,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (it) {
       setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
-      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
       setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
       wlAuto.current = false; driver.current = 'wl'; labelAuto.current = true; setForm({ ...blankInterp(), pointId: guessPoint(r) });
@@ -479,7 +483,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
+      const interp = { status: form.status, wallLossMm: form.status === 'Completed' ? String(form.wallLossMm || '').trim() : '', pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
@@ -606,6 +610,9 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                         </label>
                         <label className="field"><span className="field-label">Measured thk (mm)</span>
                           <input value={form.measuredThk} onChange={(e) => edit({ measuredThk: e.target.value }, 'thk')} placeholder="mm" />
+                        </label>
+                        <label className="field"><span className="field-label">Wall loss (mm)</span>
+                          <input value={form.wallLossMm || ''} onChange={(e) => edit({ wallLossMm: e.target.value }, 'wlmm')} placeholder="mm" disabled={form.status !== 'Completed'} title="Nominal - Measured thickness" />
                         </label>
                         <label className="field"><span className="field-label">Wall loss (%)</span>
                           <input value={form.wallLoss} onChange={(e) => { wlAuto.current = false; edit({ wallLoss: e.target.value }, 'wl'); }} placeholder={form.status === 'Completed' ? 'Mark the point' : 'n/a'} disabled={form.status !== 'Completed'} />
