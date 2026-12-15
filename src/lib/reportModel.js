@@ -74,7 +74,7 @@ export async function buildReport(p, type) {
       blocks.push({ t: 'heading', text: 'Inspection at a Glance' });
       if (!hidden.has('summary')) blocks.push({ t: 'para', text: R(tx.summary), size: 9.5 });
       blocks.push(...dashboard(p, 'prelim', false, true));
-      blocks.push(deckTable(p, 'prelim'));
+      // deck-area distribution table removed (user request)
       // Results table follows on the same page, with a compact one-row legend.
       if (!hidden.has('table') || !hidden.has('legend')) blocks.push({ t: 'subheading', text: 'Preliminary inspection results' });
       if (!hidden.has('legend')) blocks.push(legendGroup(p, true), { t: 'spacer', h: 2 });
@@ -368,11 +368,10 @@ function prStatus(p, ri) {
       kv('Pipe supports planned / inspected', `${p.points.length} / ${done.length}`),
       kv('CUPS scan completed', `${done.length} of ${p.points.length}`),
       kv('Outstanding inspection items', out.length ? out.map(name).join(', ') : 'None'),
-      kv('Final report', p.info.fr?.reportNo ? `${p.info.fr.reportNo} (to follow)` : 'To follow'),
     ], align: 'left', size: 9, fullWidth: true },
     { t: 'subheading', text: 'Remarks' },
     { t: 'bullets', items: remarks },
-    { t: 'callout', text: 'The results in this preliminary report are subject to final review and reporting. CUPS results are screening estimates of wall loss; further examination may be needed to establish the actual remaining wall thickness. The indication bands are project-specific classifications agreed with the client, not acceptance or rejection criteria.', fill: '#FFF8E6', color: '#5B4300' },
+    { t: 'callout', text: 'The results in this preliminary report are subject to review. CUPS results are screening estimates of wall loss; further examination may be needed to establish the actual remaining wall thickness. The indication bands are project-specific classifications agreed with the client, not acceptance or rejection criteria.', fill: '#FFF8E6', color: '#5B4300' },
   ];
 }
 

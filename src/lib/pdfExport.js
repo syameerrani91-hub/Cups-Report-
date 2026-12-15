@@ -237,14 +237,16 @@ function block(b, avail, model, topMargin) {
       ] },
     ], margin: [0, 0, 0, 10] };
     case 'scanRow': {
-      const gap = 10, n = 2, cw = (avail - gap) / n;
+      // one scan: bigger and centred (user request); two scans: side by side
+      const one = b.items.length === 1, gap = 10, cw = one ? avail * 0.56 : (avail - gap) / 2, fitH = one ? 205 : 185;
       const cell = (it) => {
         const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
         const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };
         if (it.missing) return { stack: [head, { table: { widths: [cw - 8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 10 }, { text: 'Pending Verification', fontSize: 8, color: '#C00000', margin: [0, 4, 0, 0] }], alignment: 'center', margin: [0, 90, 0, 90], fillColor: '#FFF4F4' }]] }, layout: MLINE }] };
-        return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, fit: [cw - 16, 185], alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
+        return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, width: Math.min(cw - 16, fitH * ((it.img.width || 4) / (it.img.height || 3))), alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
       };
       const cols = b.items.map((it) => ({ width: cw, ...cell(it) }));
+      if (one) { cols[0].stack[0].alignment = 'center'; return { columns: [cols[0]], unbreakable: true, margin: [(avail - cw) / 2, 0, 0, 8] }; }
       return { columns: cols, columnGap: gap, unbreakable: true, margin: [0, 0, 0, 8] };
     }
     case 'photos': {
@@ -252,7 +254,7 @@ function block(b, avail, model, topMargin) {
       if (b.small) {
         const gap = 8;
         for (const row of b.rows) {
-          const n = b.cols || Math.max(3, row.length), cw = (avail - gap * (n - 1)) / n, h = n === 2 ? 115 : n > 3 ? 92 : 120;
+          const n = b.cols || Math.max(3, row.length), cw = (avail - gap * (n - 1)) / n, h = n === 2 ? 100 : n > 3 ? 92 : 120;
           const cols = row.map((it) => ({ width: cw, stack: [
             { table: { widths: [cw - 8], body: [[it.missing
               ? { stack: [{ text: 'PHOTO MISSING', bold: true, color: '#C00000', fontSize: 9 }, { text: 'Pending Verification', color: '#C00000', fontSize: 7.5, margin: [0, 3, 0, 0] }], alignment: 'center', margin: [0, h / 2 - 12, 0, h / 2 - 12], fillColor: '#FFF4F4' }
@@ -358,21 +360,25 @@ function modernCover(b, avail) {
   const headCell = (t) => ({ text: t, bold: true, color: '#FFFFFF', fillColor: NAVY, alignment: 'center', margin: [0, 4, 0, 4] });
   const lab = (t) => ({ text: t, bold: true, color: NAVY, fillColor: '#EEF2F8', margin: [4, 5, 4, 5] });
   const val = (t) => ({ text: t || '', alignment: 'center', margin: [0, 5, 0, 5] });
-  // Logo card: client (left) | inspection contractor (right), each with a caption.
-  const CH = 104, half = (avail - 1) / 2;
-  const zone = (l, name, cap, ph) => ({ width: half, stack: [
-    l ? { image: l.dataUrl, fit: [half - 60, 56], alignment: 'center', margin: [0, 14, 0, 0] }
+  // Two compact white logo chips on the navy band: client (left) | inspection contractor (right).
+  const CW = 168, CH = 60;
+  const chip = (l, name, ph) => {
+    const inner = l ? { image: l.dataUrl, fit: [CW - 28, CH - 18], alignment: 'center', _y: 9 }
       : b.draft || !name
-        ? { table: { widths: [half - 90], body: [[{ text: ph + ' LOGO', fontSize: 7, bold: true, color: '#A7AFBD', characterSpacing: 0.8, alignment: 'center', margin: [0, 16, 0, 16] }]] }, layout: { hLineWidth: () => 0.7, vLineWidth: () => 0.7, hLineColor: () => '#D0D5DD', vLineColor: () => '#D0D5DD', hLineStyle: () => ({ dash: { length: 3 } }), vLineStyle: () => ({ dash: { length: 3 } }) }, margin: [45, 14, 45, 0] }
-        : { text: name, bold: true, fontSize: 15, color: NAVY, alignment: 'center', margin: [8, 30, 8, 10] },
-    { text: cap, fontSize: 6.5, bold: true, color: '#667085', characterSpacing: 1, alignment: 'center', margin: [0, 8, 0, 0] },
-  ] });
+        ? { text: ph + ' LOGO', fontSize: 6.5, bold: true, color: '#A7AFBD', characterSpacing: 0.8, alignment: 'center', _y: CH / 2 - 4 }
+        : { text: name, bold: true, fontSize: 11, color: NAVY, alignment: 'center', _y: CH / 2 - 7 };
+    return { width: CW, stack: [
+      { canvas: [{ type: 'rect', x: 0, y: 0, w: CW, h: CH, r: 6, color: '#FFFFFF' }] },
+      { ...inner, relativePosition: { x: 0, y: inner._y - CH } },
+    ] };
+  };
+  const cap = (t, al) => ({ width: CW, text: t, fontSize: 6, bold: true, color: '#8FB4E8', characterSpacing: 1, alignment: al });
   return {
     absolutePosition: { x: 45, y: 42 },
     stack: [
-      { canvas: [{ type: 'rect', x: 0, y: 0, w: avail, h: CH, r: 8, color: '#FFFFFF' }, { type: 'line', x1: avail / 2, y1: 18, x2: avail / 2, y2: CH - 18, lineWidth: 0.6, lineColor: '#E4E7EC' }] },
-      { columns: [zone(b.clientLogo, b.clientName, 'CLIENT', 'CLIENT'), zone(b.contractorLogo, b.contractorName, 'INSPECTION CONTRACTOR', (b.contractorName || 'CONTRACTOR').toUpperCase())], columnGap: 1, margin: [0, -CH, 0, 0] },
-      { text: (b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] + '  ·  ' : '') + 'CUPS INSPECTION', fontSize: 8.5, bold: true, color: '#8FB4E8', characterSpacing: 1.2, margin: [0, 34, 0, 6] },
+      { columns: [chip(b.clientLogo, b.clientName, 'CLIENT'), { width: '*', text: '' }, chip(b.contractorLogo, b.contractorName, (b.contractorName || 'CONTRACTOR').toUpperCase())] },
+      { columns: [cap('CLIENT', 'center'), { width: '*', text: '' }, cap('INSPECTION CONTRACTOR', 'center')], margin: [0, 7, 0, 0] },
+      { text: (b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] + '  ·  ' : '') + 'CUPS INSPECTION', fontSize: 8.5, bold: true, color: '#8FB4E8', characterSpacing: 1.2, margin: [0, 46, 0, 6] },
       { text: b.modernTitle, fontSize: 30, bold: true, color: '#FFFFFF', margin: [0, 0, 0, 8] },
       { canvas: [{ type: 'rect', x: 0, y: 0, w: 70, h: 4, color: '#4F8FDB' }] },
       { text: b.modernSub, fontSize: 13, color: '#D5DEEC', margin: [0, 12, 0, 0] },
