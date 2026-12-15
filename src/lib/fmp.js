@@ -55,7 +55,7 @@ export async function parseFmp(buffer, fileName = '') {
   const id = parseIsonicName(fileName);
   return {
     fileName, date, operator, line: id.line, ps: id.ps, direction: id.direction,
-    header: { gain: f32(0x0f), velocity: f32(0x1b), range: f32(0xf8), aRange: f32(0x27) }, // aRange: A-scan range (mm), matches the ISONIC setting on the L2950 files
+    header: { gain: f32(0x0f), velocity: f32(0x1b), range: f32(0xf8) },
     curve, scans: n, samples: SAMPLES, data,
     peak: { raw: max, fsh: toFSH(max), scan: at[0], sample: at[1], db: dbVsCurve(max, curve[at[1]]) },
   };

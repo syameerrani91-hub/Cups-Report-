@@ -299,8 +299,9 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const entryOf = (r) => (r && r.entryId ? entries.find((x) => x.id === r.entryId) : null);
   const bRef = useRef(); const aRef = useRef();
   const rec = recs[sel];
-  // Y scale: the range typed by the operator wins; otherwise the A-scan range stored in the file.
-  const fileRange = rec && rec.header.aRange > 5 && rec.header.aRange < 10000 ? Math.round(rec.header.aRange * 100) / 100 : null;
+  // Y scale: the range typed by the operator wins; otherwise the usual CUPS A-scan range of 400 mm
+  // (user 2026-12-15). The .fmp header value at 0x27 (450) is NOT the range.
+  const fileRange = 400;
   const range = rangeOf(rangeTxt) || fileRange;
   const opts = { gainDb, pal, fullScale, showCurve, meas, range };
 
@@ -551,7 +552,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
               <label>Colour full scale <b>{fullScale}% FSH</b><input type="range" min={5} max={100} step={5} value={fullScale} onChange={(e) => setFull(+e.target.value)} /></label>
               <label>Palette<select value={pal} onChange={(e) => setPal(e.target.value)}><option value="isonic">ISONIC</option><option value="jet">Rainbow</option><option value="grey">Greyscale</option></select></label>
               <label className="chk"><input type="checkbox" checked={showCurve} onChange={(e) => setShowCurve(e.target.checked)} />DAC curve (100%)</label>
-              <label title="Read the A-scan range off the ISONIC screen (the distance covered by the A-scan). Used for the 'ahead' distances.">A-scan range (mm)<input className="iso-range" value={rangeTxt} onChange={(e) => setRange(e.target.value)} placeholder={fileRange ? `${fileRange} (from file)` : "from ISONIC screen"} /></label>
+              <label title="Read the A-scan range off the ISONIC screen (the distance covered by the A-scan). Used for the 'ahead' distances.">A-scan range (mm)<input className="iso-range" value={rangeTxt} onChange={(e) => setRange(e.target.value)} placeholder={`${fileRange} (default)`} /></label>
             </div>
             <div className="iso-toolbar">
               <div className="tabs">
@@ -630,7 +631,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 </Card>
               </div>
             </div>
-            <p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) uses the scan length from the file header; Y (ahead, along the A-scan) uses the A-scan range stored in the .fmp file (or the range you type, which wins), scaled over the 400 samples. Display gain and colour scale change the picture only; H is always from the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
+            <p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) uses the scan length from the file header; Y (ahead, along the A-scan) uses the A-scan range (400 mm by default, or the range you type), scaled over the 400 samples. Display gain and colour scale change the picture only; H is always from the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
           </div>
         </div>
       )}
