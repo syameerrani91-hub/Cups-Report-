@@ -165,7 +165,6 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
               {(p.options?.template || 'modern') === 'modern' && (
                 <Card title="Modern template: document control & appendices">
                   <p className="muted small">Blank cells print as "Pending Verification". Placeholders such as {'{{client}}'} are allowed.</p>
-                  <div className="field-label">Distribution</div><GridEditor value={tx.distribution || DEFAULT_FR_TEXT.distribution} onChange={setTx('distribution')} />
                   <div className="field-label">Appendix B - Personnel qualifications (empty = report signers listed)</div><GridEditor value={tx.personnel || DEFAULT_FR_TEXT.personnel} onChange={setTx('personnel')} />
                   <div className="field-label">Appendix C - Calibration and reference records</div><GridEditor value={tx.calRecords || DEFAULT_FR_TEXT.calRecords} onChange={setTx('calRecords')} />
                 </Card>

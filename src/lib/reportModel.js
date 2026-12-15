@@ -254,8 +254,6 @@ function docControl(p, ri, tx, R) {
     ], align: 'left', size: 9, fullWidth: true },
     { t: 'subheading', text: 'Revision history' },
     ledgerGrid([['Rev.', 'Revised paragraphs', 'Description', 'Reason'], ...revs], R, [0.5, 1.2, 1.8, 1.5]),
-    { t: 'subheading', text: 'Distribution' },
-    ledgerGrid(grid(tx, 'distribution'), R, [0.5, 2.6, 1.2]),
   ];
 }
 
