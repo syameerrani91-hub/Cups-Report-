@@ -186,7 +186,7 @@ function renderSnapshot(rec, mark, label, opts) {
   const stepX = lenX > 500 ? 100 : 50;
   ctx.fillStyle = MUTED; ctx.font = font(20); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (let v = 0; v <= lenX + 0.01; v += stepX) { const px = bx + (v / lenX) * bw; if (v > 0 && v < lenX) { ctx.beginPath(); ctx.moveTo(px, by); ctx.lineTo(px, by + bh); ctx.stroke(); } ctx.fillText(String(v), px, by + bh + 10); }
-  ctx.font = font(20, true); ctx.fillStyle = INK; ctx.fillText(hasX ? 'X  (mm, along scan)' : 'X  (A-scan no.)', bx + bw / 2, by + bh + 40);
+  ctx.font = font(20, true); ctx.fillStyle = INK; ctx.fillText(hasX ? 'X  -  Distance from datum (mm)' : 'X  -  Distance from datum (A-scan no.)', bx + bw / 2, by + bh + 40);
   const maxY = rngY || rec.samples, stepY = maxY / 4;
   ctx.font = font(20); ctx.fillStyle = MUTED; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
   for (let i = 0; i <= 4; i++) { const py = by + bh - (i / 4) * bh; if (i > 0 && i < 4) { ctx.beginPath(); ctx.moveTo(bx, py); ctx.lineTo(bx + bw, py); ctx.stroke(); } ctx.fillText(String(Math.round(i * stepY)), bx - 12, py); }
@@ -237,7 +237,7 @@ function renderSnapshot(rec, mark, label, opts) {
   if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
   const raw = value(rec, s, k);
-  const chips = [['X', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
+  const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
   const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
   chips.forEach(([kk, vv], i) => {
     const y = ay + i * (ch + gap);
