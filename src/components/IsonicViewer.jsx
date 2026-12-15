@@ -163,7 +163,7 @@ function wrapText(ctx, text, maxW) {
 // X / Y axes, grid and %FSH colour scale, the marked indication with a
 // callout, the A-scan at the marked X with a cursor at Y, and value chips.
 function renderSnapshot(rec, mark, label, opts) {
-  const W = 1600, H = 1420, g = Math.pow(10, opts.gainDb / 20);
+  const W = 1400, H = 1420, g = Math.pow(10, opts.gainDb / 20);
   const NAVY = '#13294B', INK = '#1D2939', MUTED = '#667085', LINE = '#D0D5DD', BLUE = '#2B6CB0';
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -177,7 +177,7 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.font = font(22); ctx.fillStyle = '#C9D3E6'; ctx.textAlign = 'right';
   ctx.fillText([rec.date, rec.operator].filter(Boolean).join('   ·   '), W - 40, 43);
   // B-scan panel
-  const bx = 120, by = 150, bw = 1300, bh = 620;
+  const bx = 120, by = 150, bh = 620, bw = Math.round(bh * 1.38); // same proportion as the viewer B-scan (user request)
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText('B-SCAN', bx, by - 22);
   drawBScan(ctx, rec, bx, by, bw, bh, opts);
@@ -227,7 +227,7 @@ function renderSnapshot(rec, mark, label, opts) {
     }
   }
   // A-scan panel
-  const ax = 120, ay = 900, aw = 900, ah = 400;
+  const ax = 120, ay = 900, ah = 400, aw = Math.round(ah * 2.14); // same proportion as the viewer A-scan
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(`A-SCAN  at  X = ${fmtL(rec, s)}`, ax, ay - 22);
   drawAScan(ctx, rec, s, ax, ay, aw, ah, { ...opts, cursor: mark ? k : null });
