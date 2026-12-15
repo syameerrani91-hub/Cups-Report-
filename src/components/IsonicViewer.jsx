@@ -608,11 +608,11 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                         <label className="field"><span className="field-label">Nominal thk (mm)</span>
                           <input value={form.nominalWT || ''} onChange={(e) => edit({ nominalWT: e.target.value }, 'nom')} placeholder="mm" title="Goes to the Final dataset (Nominal WT)" />
                         </label>
-                        <label className="field"><span className="field-label">Measured thk (mm)</span>
+                        <label className="field"><span className="field-label">Remaining thk (mm)</span>
                           <input value={form.measuredThk} onChange={(e) => edit({ measuredThk: e.target.value }, 'thk')} placeholder="mm" />
                         </label>
                         <label className="field"><span className="field-label">Wall loss (mm)</span>
-                          <input value={form.wallLossMm || ''} onChange={(e) => edit({ wallLossMm: e.target.value }, 'wlmm')} placeholder="mm" disabled={form.status !== 'Completed'} title="Nominal - Measured thickness" />
+                          <input value={form.wallLossMm || ''} onChange={(e) => edit({ wallLossMm: e.target.value }, 'wlmm')} placeholder="mm" disabled={form.status !== 'Completed'} title="Nominal - Remaining thickness" />
                         </label>
                         <label className="field"><span className="field-label">Wall loss (%)</span>
                           <input value={form.wallLoss} onChange={(e) => { wlAuto.current = false; edit({ wallLoss: e.target.value }, 'wl'); }} placeholder={form.status === 'Completed' ? 'Mark the point' : 'n/a'} disabled={form.status !== 'Completed'} />
