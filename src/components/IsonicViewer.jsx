@@ -262,7 +262,7 @@ function renderSnapshot(rec, mark, label, opts) {
   return c;
 }
 
-const blankInterp = () => ({ pointId: '', status: 'Completed', nominalWT: '', measuredThk: '', wallLoss: '' });
+const blankInterp = () => ({ pointId: '', status: 'Completed', pipeSize: '', nominalWT: '', measuredThk: '', wallLoss: '' });
 
 export default function IsonicViewer({ project, update, toast, setView }) {
   const [recs, setRecs] = useState([]);
@@ -324,7 +324,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (it) {
       setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
-      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
       setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
       wlAuto.current = false; driver.current = 'wl'; labelAuto.current = true; setForm({ ...blankInterp(), pointId: guessPoint(r) });
@@ -485,11 +485,14 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
+      const interp = { status: form.status, pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
         if (newPt) pid = newPt.id;
+        const pt = d.points.find((y) => y.id === pid);
+        // Pipe size goes to the pipe support; a verified row keeps its own value.
+        if (pt && interp.pipeSize && (!String(pt.pipeSize || '').trim() || !d.prelim[pid]?.verified)) pt.pipeSize = interp.pipeSize;
         if (old) d.photos = d.photos.filter((x) => x.id !== old.id);
         if (photo) d.photos.push({ ...photo, pointId: pid });
         const x = d.isonic.find((y) => y.id === e.id);
@@ -592,7 +595,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                   {project && (
                     <div className="iso-form">
                       <label className="field"><span className="field-label">Pipe support</span>
-                        <select value={form.pointId} onChange={(e) => setForm({ ...form, pointId: e.target.value })} className={form.pointId ? '' : 'req'}>
+                        <select value={form.pointId} onChange={(e) => { const pt = project.points.find((p) => p.id === e.target.value); setForm({ ...form, pointId: e.target.value, pipeSize: form.pipeSize || pt?.pipeSize || '' }); }} className={form.pointId ? '' : 'req'}>
                           <option value="">- choose -</option>
                           {rec.line && <option value="new">+ New: {rec.line} / {rec.ps || 'PS-1'}</option>}
                           {project.points.map((p) => <option key={p.id} value={p.id}>{p.lineNo || '(no line no.)'} / {p.point}</option>)}
@@ -601,6 +604,9 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                       <div className="iso-form-row">
                         <label className="field"><span className="field-label">Status</span>
                           <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
+                        </label>
+                        <label className="field"><span className="field-label">Pipe size</span>
+                          <input value={form.pipeSize || ''} onChange={(e) => setForm({ ...form, pipeSize: e.target.value })} placeholder='e.g. 6"' title="Goes to the pipe support (Size column in the results table and report)" />
                         </label>
                         <label className="field"><span className="field-label">Nominal thk (mm)</span>
                           <input value={form.nominalWT || ''} onChange={(e) => edit({ nominalWT: e.target.value }, 'nom')} placeholder="mm" title="Goes to the Final dataset (Nominal WT)" />
