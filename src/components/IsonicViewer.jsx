@@ -81,23 +81,13 @@ function drawMeasure(ctx, rec, meas, x, y, w, h, range, scale = 1) {
   ctx.restore();
 }
 
-// X / Y rulers: dashed lines from the point down to the X axis and across to
-// the Y axis, each with its value tag (mm when known).
+// X / Y rulers: thin dashed lines from the point down to the X axis and across to
+// the Y axis. Values are shown in the readout bar below, not on the plot (they hid the cursor).
 function axisGuides(ctx, rec, pt, w, h, range, col) {
   const [x, y] = bxy(rec, pt.s, pt.k, 0, 0, w, h);
   ctx.save();
   ctx.strokeStyle = col; ctx.globalAlpha = 0.85; ctx.setLineDash([5, 4]); ctx.lineWidth = 1.2;
   ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, h); ctx.moveTo(x, y); ctx.lineTo(0, y); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
-  ctx.font = 'bold 11px Roboto, Arial, sans-serif'; ctx.textBaseline = 'middle';
-  const tag = (t, tx, ty, align) => {
-    const tw = ctx.measureText(t).width + 12, th = 18;
-    let lx = align === 'center' ? tx - tw / 2 : tx; lx = Math.max(2, Math.min(w - tw - 2, lx));
-    const ly = Math.max(2, Math.min(h - th - 2, ty - th / 2));
-    ctx.fillStyle = col; ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(lx, ly, tw, th, 4); else ctx.rect(lx, ly, tw, th); ctx.fill();
-    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.fillText(t, lx + 6, ly + th / 2 + 0.5);
-  };
-  tag(`X ${fmtL(rec, pt.s)}`, x, h - 11, 'center');
-  tag(`Y ${fmtA(rec, pt.k, range)}`, 2, y, 'left');
   ctx.restore();
 }
 
@@ -404,8 +394,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const [px, py] = axy(rec, scan, mark.k, 0, 0, w, h, Math.pow(10, gainDb / 20));
       ctx.fillStyle = '#FFD600'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
       ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#13294B'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, h); ctx.stroke(); ctx.setLineDash([]);
-      ctx.font = 'bold 11px Roboto, Arial, sans-serif'; const t = `Y ${fmtA(rec, mark.k, range)}`; const tw = ctx.measureText(t).width + 12;
-      const lx = Math.max(2, Math.min(w - tw - 2, px - tw / 2)); ctx.fillStyle = '#13294B'; ctx.fillRect(lx, h - 20, tw, 18); ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(t, lx + 6, h - 11); ctx.restore();
+      ctx.restore();
     }
   }, [rec, scan, mark, gainDb, showCurve, hover, range]);
 
@@ -438,10 +427,11 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     wlAuto.current = true; edit({ wallLoss: v }, 'wl');
   }
 
-  const readout = rec && hover ? (() => {
-    const v = value(rec, hover.s, hover.k);
-    return `X = ${fmtL(rec, hover.s)} · Y = ${fmtA(rec, hover.k, range)}${range ? '' : ' (enter A-scan range for mm)'} · H = ${fmtDac(rec, v, hover.k)} (${fmtH(v)} FSH)`;
-  })() : 'Click the indication on the B-scan (or on the A-scan) to mark it. Hover to read values.';
+  // Readout bar: values under the cursor while hovering, otherwise the marked point.
+  const readAt = (pt, pre) => { const v = value(rec, pt.s, pt.k); return `${pre}X = ${fmtL(rec, pt.s)} · Y = ${fmtA(rec, pt.k, range)}${range ? '' : ' (enter A-scan range for mm)'} · H = ${fmtDac(rec, v, pt.k)} (${fmtH(v)} FSH)`; };
+  const readout = rec && hover ? readAt(hover, '')
+    : rec && mark ? readAt(mark, 'Marked: ')
+      : 'Click the indication on the B-scan (or on the A-scan) to mark it. Hover to read values.';
 
   const markInfo = useMemo(() => {
     if (!rec || !mark) return null;
