@@ -377,8 +377,9 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     ctx.strokeStyle = '#1A2AA8'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(sx, 0); ctx.lineTo(sx, h); ctx.stroke();
     if (mark) {
       const [mx, my] = bxy(rec, mark.s, mark.k, 0, 0, w, h);
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.stroke();
-      ctx.strokeStyle = '#FFFF00'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(mx, my, 8, 0, Math.PI * 2); ctx.stroke();
+      // small marker (user request): ring r=4
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = '#FFFF00'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.stroke();
     }
     drawMeasure(ctx, rec, meas, 0, 0, w, h, range);
     if (mark) axisGuides(ctx, rec, mark, w, h, range, '#13294B');
