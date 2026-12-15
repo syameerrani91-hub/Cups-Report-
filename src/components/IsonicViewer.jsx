@@ -237,7 +237,7 @@ function renderSnapshot(rec, mark, label, opts) {
   if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
   const raw = value(rec, s, k);
-  const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
+  const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Indication distance from probe front', fmtA(rec, k, opts.range)], [`Amplitude · ${fmtH(raw)} FSH`, fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
   const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
   chips.forEach(([kk, vv], i) => {
     const y = ay + i * (ch + gap);
