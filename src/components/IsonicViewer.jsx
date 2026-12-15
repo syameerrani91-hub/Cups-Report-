@@ -109,7 +109,7 @@ function drawBScan(ctx, rec, x, y, w, h, { gainDb, pal, fullScale }) {
   }
   const off = document.createElement('canvas'); off.width = rec.scans; off.height = rec.samples;
   off.getContext('2d').putImageData(img, 0, 0);
-  ctx.imageSmoothingEnabled = false; ctx.drawImage(off, x, y, w, h);
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(off, x, y, w, h); // smooth scaling so a bigger view does not look blocky
 }
 const bxy = (rec, s, k, x, y, w, h) => [x + ((s + 0.5) / rec.scans) * w, y + h - ((k + 0.5) / rec.samples) * h];
 
