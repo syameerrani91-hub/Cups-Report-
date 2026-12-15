@@ -424,3 +424,4 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .pi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
 .pi-grid .pi-span { grid-column: 1 / -1; }
 @media (max-width: 1100px) { .pi-grid { grid-template-columns: 1fr; } .form-grid.three { grid-template-columns: 1fr 1fr; } }
+.linkbtn { background: none; border: 0; padding: 0; color: #1D4ED8; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }

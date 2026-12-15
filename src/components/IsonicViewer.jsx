@@ -278,6 +278,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const [drag, setDrag] = useState(false);
   const [preview, setPreview] = useState('');
   const [form, setForm] = useState(blankInterp());
+  const wlAuto = useRef(false); // true while the wall loss shown was filled from the cursor (not typed)
   const [tool, setTool] = useState('mark'); // 'mark' | 'measure'
   const [meas, setMeas] = useState(null); // {a:{s,k}, b:{s,k}|null}
   const [rangeTxt, setRangeTxt] = useState(project?.isonicRange || '');
@@ -302,10 +303,10 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (it) {
       setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
-      setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+      wlAuto.current = false; setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
       setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
-      setForm({ ...blankInterp(), pointId: guessPoint(r) });
+      wlAuto.current = false; setForm({ ...blankInterp(), pointId: guessPoint(r) });
     }
   };
   const load = async (files) => {
@@ -405,9 +406,15 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     const [s, k] = posB(e);
     if (tool === 'bottom') { setMeas({ a: { s, k }, b: null, fromBottom: true }); return; }
     if (tool === 'measure') { setMeas((m) => (!m || m.b || m.fromBottom ? { a: { s, k }, b: null } : { ...m, b: { s, k } })); return; }
-    setScan(s); setMark({ s, k: snap(rec, s, k) });
+    setScan(s); const kk = snap(rec, s, k); setMark({ s, k: kk }); autoWallLoss(s, kk);
   };
-  const clickA = (e) => { setMark({ s: scan, k: snap(rec, scan, posA(e), 4) }); };
+  const clickA = (e) => { const kk = snap(rec, scan, posA(e), 4); setMark({ s: scan, k: kk }); autoWallLoss(scan, kk); };
+  const cursorDac = (s, k) => { const d = rec ? toDAC(value(rec, s, k), rec.curve?.[k]) : null; return d === null ? null : d.toFixed(2); };
+  // Marking a point fills Wall loss with the % DAC read at the cursor, unless the operator typed a value.
+  function autoWallLoss(s, k) {
+    const v = cursorDac(s, k); if (v === null) return;
+    setForm((f) => (f.status !== 'Completed' || (String(f.wallLoss || '').trim() && !wlAuto.current) ? f : (wlAuto.current = true, { ...f, wallLoss: v })));
+  }
 
   const readout = rec && hover ? (() => {
     const v = value(rec, hover.s, hover.k);
@@ -580,7 +587,10 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                           <input value={form.measuredThk} onChange={(e) => setForm({ ...form, measuredThk: e.target.value })} placeholder="mm" />
                         </label>
                         <label className="field"><span className="field-label">Wall loss (%)</span>
-                          <input value={form.wallLoss} onChange={(e) => setForm({ ...form, wallLoss: e.target.value })} placeholder={form.status === 'Completed' ? 'e.g. 31' : 'n/a'} disabled={form.status !== 'Completed'} />
+                          <input value={form.wallLoss} onChange={(e) => { wlAuto.current = false; setForm({ ...form, wallLoss: e.target.value }); }} placeholder={form.status === 'Completed' ? 'Mark the point' : 'n/a'} disabled={form.status !== 'Completed'} />
+                          {form.status === 'Completed' && mark && (() => { const v = cursorDac(mark.s, mark.k); if (v === null) return null; return String(form.wallLoss).trim() === v
+                            ? <span className="muted tiny-t">From cursor ({v}% DAC) - edit if needed</span>
+                            : <span className="muted tiny-t">Cursor reads {v}% DAC · <button type="button" className="linkbtn" onClick={(e) => { e.preventDefault(); wlAuto.current = true; setForm((f) => ({ ...f, wallLoss: v })); }}>use</button></span>; })()}
                         </label>
                       </div>
                     </div>
