@@ -118,7 +118,7 @@ export async function buildReport(p, type) {
   if (!hidden.has('exec')) { H('exec'); paras(body, R(tx.exec)); if (modern) { body.push(...dashboard(p, 'final', false, false)); /* legend moved next to the summary table (user request) */ model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) }); } }
   if (!hidden.has('intro')) { H('intro'); paras(body, R(tx.intro)); }
   if (!hidden.has('objective')) { H('objective'); paras(body, R(tx.objective)); }
-  if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); if (modern) body.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Methodology parameters' }, ledgerGrid(grid(tx, 'methodology'), R, [1.2, 3])] }); }
+  if (!hidden.has('scope')) { H('scope'); body.push({ t: 'bullets', items: (tx.scope || []).map(R) }); }
   if (!hidden.has('conclusion')) { H('conclusion'); if (tx.conclusionIntro) paras(body, R(tx.conclusionIntro)); if ((tx.conclusion || []).length) body.push({ t: 'bullets', items: (tx.conclusion || []).map(R) }); if (modern) body.push(...frConclusion(p)); }
   if (body.length) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
 

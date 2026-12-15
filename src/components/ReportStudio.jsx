@@ -163,10 +163,9 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
                 <p className="muted small">The classification bullet list is generated from the acceptance criteria bands.</p>
               </Card>
               {(p.options?.template || 'modern') === 'modern' && (
-                <Card title="Modern template: document control, methodology & appendices">
+                <Card title="Modern template: document control & appendices">
                   <p className="muted small">Blank cells print as "Pending Verification". Placeholders such as {'{{client}}'} are allowed.</p>
                   <div className="field-label">Distribution</div><GridEditor value={tx.distribution || DEFAULT_FR_TEXT.distribution} onChange={setTx('distribution')} />
-                  <div className="field-label">Methodology parameters (section 4)</div><GridEditor value={tx.methodology || DEFAULT_FR_TEXT.methodology} onChange={setTx('methodology')} />
                   <div className="field-label">Appendix B - Personnel qualifications (empty = report signers listed)</div><GridEditor value={tx.personnel || DEFAULT_FR_TEXT.personnel} onChange={setTx('personnel')} />
                   <div className="field-label">Appendix C - Calibration and reference records</div><GridEditor value={tx.calRecords || DEFAULT_FR_TEXT.calRecords} onChange={setTx('calRecords')} />
                 </Card>
