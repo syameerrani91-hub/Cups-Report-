@@ -430,3 +430,59 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .iso-card .iso-plot:has(.iso-b) + .iso-x { max-width: 462px; margin-left: auto; margin-right: auto; padding-left: 38px; box-sizing: content-box; }
 .iso-card .iso-a { max-width: 420px; margin: 0 auto; }
 .iso-card .iso-a + .iso-x { max-width: 420px; margin: 2px auto 0; }
+
+/* ---- ISONIC Interpretation: instrument look (2026-12-16) ---- */
+.iso-head { display: grid; grid-template-columns: minmax(200px, 1.1fr) minmax(300px, 1.6fr) minmax(230px, 1fr); gap: 0; margin-bottom: 12px; border-radius: 12px; overflow: hidden; background: #0d1b2e; color: #dbe6f5; border: 1px solid #0a1524; box-shadow: 0 10px 24px -18px #0d1b2e; }
+@media (max-width: 1200px) { .iso-head { grid-template-columns: 1fr 1fr; } .iso-lcd { grid-column: span 2; } }
+.iso-id { padding: 14px 18px; background: linear-gradient(135deg, #13294b, #0d1b2e); }
+.iso-eyebrow { font: 600 10px/1 'JetBrains Mono', Consolas, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; color: #8fb4e8; display: flex; align-items: center; gap: 7px; }
+.iso-led { width: 7px; height: 7px; border-radius: 50%; background: #3cff5a; box-shadow: 0 0 6px #3cff5a; }
+.iso-id-v { font: 700 22px/1.15 Inter, system-ui, sans-serif; color: #fff; margin-top: 8px; letter-spacing: .01em; }
+.iso-sep { color: #5b7aa6; margin: 0 6px; font-weight: 400; }
+.iso-id-s { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; font: 500 11.5px/1 'JetBrains Mono', Consolas, monospace; color: #9fb3cf; }
+.iso-specs { display: grid; grid-template-columns: repeat(3, 1fr); border-left: 1px solid #1d3150; }
+.iso-spec { padding: 10px 14px; border-right: 1px solid #1d3150; border-bottom: 1px solid #1d3150; }
+.iso-spec:nth-child(3n) { border-right: 0; } .iso-spec:nth-child(n+4) { border-bottom: 0; }
+.iso-spec-k { font: 600 9.5px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: .1em; text-transform: uppercase; color: #6f87a8; }
+.iso-spec-v { font: 600 16px/1.1 'JetBrains Mono', Consolas, Menlo, monospace; color: #fff; margin-top: 6px; }
+.iso-spec-v small { font-size: 10.5px; color: #8fa3bf; margin-left: 4px; font-weight: 500; }
+.iso-lcd { padding: 12px 18px; background: #050b08; border-left: 1px solid #1d3150; display: flex; flex-direction: column; justify-content: center; background-image: repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 3px); }
+.iso-lcd-k { font: 600 9.5px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: .12em; text-transform: uppercase; color: #3aa85a; }
+.iso-lcd-v { font: 700 28px/1.1 'JetBrains Mono', Consolas, Menlo, monospace; color: #3cff5a; text-shadow: 0 0 10px #3cff5a55; margin-top: 6px; }
+.iso-lcd-s { font: 500 11.5px/1.3 'JetBrains Mono', Consolas, monospace; color: #9be7ad; margin-top: 5px; }
+.iso-lcd-s i { font-style: normal; color: #2f6b40; margin: 0 6px; }
+.iso-lcd.idle .iso-lcd-v { color: #2b6b3b; text-shadow: none; } .iso-lcd.idle .iso-lcd-s { color: #4d8a5e; }
+
+.iso-tools { border-radius: 12px; padding: 10px 16px 10px 0; gap: 20px; overflow: hidden; }
+.iso-tools-k { align-self: stretch; display: flex; align-items: center; padding: 0 14px; margin: -10px 0; background: #f2f5fa; border-right: 1px solid var(--grey-1); font: 700 10px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; color: #13294b; writing-mode: vertical-rl; transform: rotate(180deg); }
+.iso-tools label { font: 600 10px/1.2 'JetBrains Mono', Consolas, monospace; letter-spacing: .06em; text-transform: uppercase; color: #667085; }
+.iso-tools label b { font-size: 12.5px; letter-spacing: 0; }
+.iso-tools label.chk { text-transform: none; letter-spacing: 0; font: 500 12.5px/1.2 Inter, system-ui, sans-serif; }
+.iso-tools input[type=range] { accent-color: #13294b; }
+
+.iso-panel { overflow: hidden; }
+.iso-panel > .card-head { background: #0d1b2e; border-bottom: 1px solid #0a1524; padding: 9px 16px; }
+.iso-panel > .card-head h3 { color: #dbe6f5; font-weight: 500; }
+.iso-ct { display: inline-flex; align-items: center; gap: 10px; font: 500 12px/1 'JetBrains Mono', Consolas, monospace; color: #9fb3cf; }
+.iso-ct b { color: #fff; font-weight: 700; letter-spacing: .12em; font-size: 11.5px; padding: 4px 7px; border: 1px solid #2d4a73; border-radius: 4px; background: #13294b; }
+.iso-cspec { font: 500 10.5px/1 'JetBrains Mono', Consolas, monospace; color: #6f87a8; }
+.iso-panel > .card-head .btn.ghost { color: #dbe6f5; border-color: #2d4a73; background: transparent; }
+.iso-panel > .card-head .btn.ghost:hover { background: #13294b; }
+.iso-panel .iso-y, .iso-panel .iso-x { font-family: 'JetBrains Mono', Consolas, monospace; font-size: 10px; color: #475467; }
+.iso-panel > *:not(.card-head) { background-image: linear-gradient(#f7f9fc, #fff 60px); }
+
+.iso-readout { display: flex; align-items: center; gap: 0; padding: 0; overflow: hidden; background: #050b08; color: #9be7ad; border: 1px solid #0a1524; border-radius: 10px; font: 500 12.5px/1 'JetBrains Mono', Consolas, Menlo, monospace; min-height: 38px; flex-wrap: wrap; }
+.iso-readout > span { padding: 11px 14px; border-right: 1px solid #12301d; white-space: nowrap; }
+.iso-readout > span i { font-style: normal; color: #3aa85a; margin-right: 8px; font-weight: 700; }
+.iso-readout > span.hi { color: #3cff5a; font-weight: 700; text-shadow: 0 0 8px #3cff5a44; }
+.iso-ro-mode { font-size: 10px !important; letter-spacing: .14em; font-weight: 700; color: #050b08; background: #3cff5a; }
+.iso-ro-mode.mk { background: #ffd600; }
+.iso-readout > span.iso-ro-hint { border: 0; color: #6fae80; font-family: Inter, system-ui, sans-serif; white-space: normal; }
+
+.iso-file { font-family: inherit; border-left: 3px solid transparent; }
+.iso-file.on { border-left-color: #3cff5a; background: linear-gradient(90deg, #f3fbf5, #fff 40%); }
+.iso-file-t { font-family: 'JetBrains Mono', Consolas, monospace; letter-spacing: .02em; }
+.iso-help { margin-top: 4px; } .iso-help summary { cursor: pointer; font-size: 12px; color: #475467; font-weight: 600; }
+.iso-tools label b { text-transform: none; }
+.iso-tools select, .iso-tools input:not([type]) , .iso-tools .iso-range { font: 500 13px/1.2 Inter, system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
+.iso-panel .iso-form .field-label { font-weight: 600; }

@@ -459,6 +459,8 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     : rec && mark ? readAt(mark, 'Marked: ')
       : 'Click the indication on the B-scan (or on the A-scan) to mark it. Hover to read values.';
 
+  const live = rec && (hover || mark) ? (() => { const pt = hover || mark; const v = value(rec, pt.s, pt.k); return { mode: hover ? 'CURSOR' : 'MARKED', X: fmtL(rec, pt.s), Y: fmtA(rec, pt.k, range), H: fmtDac(rec, v, pt.k), F: `${fmtH(v)} FSH` }; })() : null;
+
   const markInfo = useMemo(() => {
     if (!rec || !mark) return null;
     const raw = value(rec, mark.s, mark.k);
@@ -563,13 +565,24 @@ export default function IsonicViewer({ project, update, toast, setView }) {
           </aside>
 
           <div className="iso-main">
-            <div className="iso-meta">
-              <Meta k="Line" v={rec.line || '—'} /><Meta k="Pipe support" v={rec.ps || '—'} /><Meta k="Direction" v={dirLabel(rec.direction) || '—'} />
-              <Meta k="Date" v={rec.date || '—'} /><Meta k="Operator" v={rec.operator || '—'} /><Meta k="Scan length" v={`${scanLen(rec)} mm`} sub={`${rec.scans} A-scans · Y range ${range} mm`} />
-              <Meta k="Marked indication" v={markInfo ? `H = ${markInfo.H}` : 'Click the B-scan'} sub={markInfo ? `X = ${markInfo.L} · Y = ${markInfo.A} · ${markInfo.fsh} FSH` : 'to mark the indication'} hl />
+            <div className="iso-head">
+              <div className="iso-id">
+                <div className="iso-eyebrow"><span className="iso-led" />ISONIC · FloorMap-L record</div>
+                <div className="iso-id-v">{rec.line || fileBase(rec)}{rec.ps && <><span className="iso-sep">/</span>{rec.ps}</>}</div>
+                <div className="iso-id-s">{rec.direction && <span className={`dir-chip ${rec.direction}`}>{dirLabel(rec.direction)}</span>}<span>{rec.date || '—'}</span><span>Op. {rec.operator || '—'}</span></div>
+              </div>
+              <div className="iso-specs">
+                <Spec k="Scan length" v={scanLen(rec)} u="mm" /><Spec k="A-scans" v={rec.scans} /><Spec k="Step" v={stepOf(rec).toFixed(1)} u="mm" />
+                <Spec k="Y range" v={range} u="mm" /><Spec k="Samples" v={rec.samples} /><Spec k="Peak" v={rec.peak.fsh.toFixed(1)} u="% FSH" />
+              </div>
+              <div className={`iso-lcd ${markInfo ? '' : 'idle'}`}>
+                <div className="iso-lcd-k">Marked indication</div>
+                <div className="iso-lcd-v">{markInfo ? markInfo.H : '— % DAC'}</div>
+                <div className="iso-lcd-s">{markInfo ? <>X {markInfo.L}<i>·</i>Y {markInfo.A}<i>·</i>{markInfo.fsh} FSH</> : 'Click the B-scan to mark'}</div>
+              </div>
             </div>
 
-            <div className="iso-tools">
+            <div className="iso-tools"><span className="iso-tools-k">Display</span>
               <label>Display gain <b>{gainDb >= 0 ? '+' : ''}{gainDb} dB</b><input type="range" min={-12} max={24} step={1} value={gainDb} onChange={(e) => setGain(+e.target.value)} /></label>
               <label className="chk" title="As ISONIC Edit > Normalize to DAC: colours by % of the DAC curve instead of screen height"><input type="checkbox" checked={normDac} onChange={(e) => setNormDac(e.target.checked)} />Normalize to DAC</label>
               <label>Colour full scale <b>{fullScale}% {normDac ? 'DAC' : 'FSH'}</b><input type="range" min={5} max={100} step={5} value={fullScale} onChange={(e) => setFull(+e.target.value)} /></label>
@@ -591,23 +604,26 @@ export default function IsonicViewer({ project, update, toast, setView }) {
 
             <div className="iso-two">
               <div>
-                <Card title={<span>B-scan <span className="muted small">click the indication</span></span>} className="iso-card">
+                <Card title={<span className="iso-ct"><b>B-SCAN</b>FloorMap · click the indication</span>} actions={<span className="iso-cspec">{rec.scans} × {rec.samples} · 0–{scanLen(rec)} × 0–{range} mm · {normDac ? '% DAC' : '% FSH'} {fullScale}</span>} className="iso-card iso-panel">
                   <div className="iso-plot">
                     <div className="iso-y">{range ? <><span>{range} mm</span><span>{Math.round(range / 2)}</span><span>0</span></> : <><span>{rec.samples}</span><span>{rec.samples / 2}</span><span>0</span></>}</div>
                     <canvas ref={bRef} className="iso-b" onMouseMove={(e) => { const [s, k] = posB(e); setHover({ s, k }); }} onClick={clickB} onMouseLeave={() => setHover(null)} />
                   </div>
                   <div className="iso-x"><span>0</span><span>{Math.round(scanLen(rec) / 2)}</span><span>{scanLen(rec)} mm</span></div>
                 </Card>
-                <Card title={<span>A-scan · X = {fmtL(rec, scan)}</span>}
-                  actions={<div className="row gap"><button className="btn small ghost" onClick={() => setScan(Math.max(0, scan - 1))}>◀</button><button className="btn small ghost" onClick={() => setScan(Math.min(rec.scans - 1, scan + 1))}>▶</button></div>} className="iso-card">
+                <Card title={<span className="iso-ct"><b>A-SCAN</b>X = {fmtL(rec, scan)} · #{scan}</span>}
+                  actions={<div className="row gap"><button className="btn small ghost" onClick={() => setScan(Math.max(0, scan - 1))}>◀</button><button className="btn small ghost" onClick={() => setScan(Math.min(rec.scans - 1, scan + 1))}>▶</button></div>} className="iso-card iso-panel">
                   <canvas ref={aRef} className="iso-a" onMouseMove={(e) => setHover({ s: scan, k: posA(e) })} onClick={clickA} onMouseLeave={() => setHover(null)} />
                   <div className="iso-x"><span>0</span><span>Y {range ? `${Math.round(range / 2)} mm` : `sample ${rec.samples / 2}`}</span><span>{range ? `${range} mm` : rec.samples}</span></div>
                 </Card>
-                <div className="iso-readout">{readout}</div>
+                <div className="iso-readout">{live ? <>
+                  <span className={`iso-ro-mode ${live.mode === 'MARKED' ? 'mk' : ''}`}>{live.mode}</span>
+                  <span><i>X</i>{live.X}</span><span><i>Y</i>{live.Y}</span><span className="hi"><i>H</i>{live.H}</span><span><i>A</i>{live.F}</span>
+                </> : <span className="iso-ro-hint">{readout}</span>}</div>
               </div>
 
               <div>
-                <Card title={project ? 'Interpretation' : 'Report image'} className="iso-card">
+                <Card title={<span className="iso-ct"><b>{project ? 'RESULT' : 'IMAGE'}</b>{project ? 'Interpretation' : 'Report image'}</span>} className="iso-card iso-panel">
                   {project && (
                     <div className="iso-form">
                       <label className="field"><span className="field-label">Pipe support</span>
@@ -656,7 +672,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 </Card>
               </div>
             </div>
-            <p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) is the A-scan number × the step in the file (1 mm per A-scan), as ISONIC's L; Y (ahead, along the A-scan) uses the A-scan range stored in the file (as ISONIC's B-scan height), or the range you type, over the 400 samples. Normalize to DAC colours the B-scan by % DAC instead of screen height, as in ISONIC. Display gain and colour scale change the picture only; H is always from the recorded values. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
+            <details className="iso-help"><summary>How the values are read</summary><p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) is the A-scan number × the step in the file (1 mm per A-scan), as ISONIC's L; Y (ahead, along the A-scan) uses the A-scan range stored in the file (as ISONIC's B-scan height), or the range you type, over the 400 samples. Normalize to DAC colours the B-scan by % DAC instead of screen height, as in ISONIC. Display gain and colour scale change the picture only; H is always from the recorded values. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p></details>
           </div>
         </div>
       )}
@@ -664,6 +680,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   );
 }
 
+const Spec = ({ k, v, u }) => (<div className="iso-spec"><div className="iso-spec-k">{k}</div><div className="iso-spec-v">{v}{u && <small>{u}</small>}</div></div>);
 const Meta = ({ k, v, sub, hl }) => (
   <div className={`iso-m ${hl ? 'hl' : ''}`}><div className="iso-mk">{k}</div><div className="iso-mv">{v}</div>{sub && <div className="iso-ms">{sub}</div>}</div>
 );
