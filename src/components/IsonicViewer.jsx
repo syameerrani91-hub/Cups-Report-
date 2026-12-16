@@ -18,7 +18,8 @@ const stops = (s) => (t) => {
   return s[s.length - 1][1];
 };
 // ISONIC-style: pale pink background, red, yellow, green, cyan, blue, black at full scale.
-const ISONIC = stops([[0, [252, 232, 230]], [0.15, [246, 190, 186]], [0.35, [229, 57, 53]], [0.55, [255, 235, 59]], [0.7, [76, 175, 80]], [0.82, [0, 188, 212]], [0.92, [25, 55, 160]], [1, [0, 0, 0]]]);
+// Matched to ISONIC FloorMap-L screenshots of L2960: red streaks from ~15%, yellow hot spots ~35%.
+const ISONIC = stops([[0, [253, 242, 240]], [0.05, [248, 204, 200]], [0.15, [226, 52, 48]], [0.35, [255, 236, 60]], [0.6, [76, 175, 80]], [0.8, [0, 188, 212]], [0.92, [25, 55, 160]], [1, [0, 0, 0]]]);
 const JET = (t) => { const c = (x) => Math.max(0, Math.min(1, x)); return [c(1.5 - Math.abs(4 * t - 3)), c(1.5 - Math.abs(4 * t - 2)), c(1.5 - Math.abs(4 * t - 1))].map((v) => Math.round(v * 255)); };
 const GREY = (t) => { const v = Math.round(255 * (1 - t)); return [v, v, v]; };
 const PALETTES = { isonic: ISONIC, jet: JET, grey: GREY };
@@ -27,7 +28,10 @@ const lut = (pal) => Array.from({ length: 256 }, (_, i) => (PALETTES[pal] || ISO
 const fmtH = (raw, g = 1) => (raw >= 1023 ? '> 200%' : `${(toFSH(raw) * g).toFixed(1)}%`);
 // H relative to the DAC curve (DAC = 100%). A saturated sample (1023) is shown as at least that value.
 const fmtDac = (rec, raw, k) => { const d = toDAC(raw, rec.curve?.[k]); return d === null ? '- % DAC' : `${raw >= 1023 ? '≥ ' : ''}${d.toFixed(1)}% DAC`; };
-const scanMm = (rec, s) => (rec.header.range > 0 ? ((s + 0.5) / rec.scans) * rec.header.range : null);
+// X: one A-scan per step (mm) from the file header, as ISONIC's L.
+const stepOf = (rec) => rec.header.step || 1;
+const scanMm = (rec, s) => s * stepOf(rec);
+export const scanLen = (rec) => rec.scans * stepOf(rec);
 const fmtL = (rec, s) => { const mm = scanMm(rec, s); return mm === null ? `A-scan ${s}` : `${mm.toFixed(2)} mm`; };
 // Distance ahead of the probe (along the A-scan / sound path). Needs the
 // A-scan range the operator reads off the ISONIC screen: the file's own
@@ -99,11 +103,13 @@ function snap(rec, s, k, win = 8) {
 }
 
 // B-scan into ctx at (x,y,w,h). x: scan position, y: sample with 0 at the bottom (as ISONIC).
-function drawBScan(ctx, rec, x, y, w, h, { gainDb, pal, fullScale }) {
+function drawBScan(ctx, rec, x, y, w, h, { gainDb, pal, fullScale, normDac }) {
   const img = ctx.createImageData(rec.scans, rec.samples);
   const g = Math.pow(10, gainDb / 20); const L = lut(pal);
   for (let s = 0; s < rec.scans; s++) for (let k = 0; k < rec.samples; k++) {
-    const f = Math.min(1, (toFSH(value(rec, s, k)) * g) / fullScale);
+    const raw = value(rec, s, k);
+    const v = normDac ? (toDAC(raw, rec.curve[k]) ?? 0) : toFSH(raw); // Normalize to DAC: colour by % of the DAC curve
+    const f = Math.min(1, (v * g) / fullScale);
     const c = L[Math.round(f * 255)]; const o = ((rec.samples - 1 - k) * rec.scans + s) * 4;
     img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
   }
@@ -114,34 +120,36 @@ function drawBScan(ctx, rec, x, y, w, h, { gainDb, pal, fullScale }) {
 const bxy = (rec, s, k, x, y, w, h) => [x + ((s + 0.5) / rec.scans) * w, y + h - ((k + 0.5) / rec.samples) * h];
 
 // A-scan: white panel with dotted grid, black trace, reference curve (ISONIC look).
-function drawAScan(ctx, rec, s, x, y, w, h, { gainDb, showCurve, cursor }) {
+// dark: ISONIC screen look (black, green trace, red DAC curve) for the viewer; the report keeps white.
+function drawAScan(ctx, rec, s, x, y, w, h, { gainDb, showCurve, cursor, dark }) {
   const g = Math.pow(10, gainDb / 20);
+  const C = dark ? { bg: '#000', grid: '#1F8F3A', frame: '#2FAE4E', trace: '#3CFF5A', dac: '#FF3B30', cur: '#FFD400' } : { bg: '#fff', grid: '#9AA3B2', frame: '#1C2330', trace: '#111', dac: '#3B4A63', cur: '#2B6CB0' };
   ctx.save();
-  ctx.fillStyle = '#fff'; ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#9AA3B2';
+  ctx.fillStyle = C.bg; ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = C.grid;
   for (let i = 1; i < 10; i++) for (let j = 1; j < 10; j++) { const px = x + (i / 10) * w, py = y + (j / 10) * h; ctx.fillRect(px - 2, py - 0.5, 4, 1); ctx.fillRect(px - 0.5, py - 2, 1, 4); }
-  ctx.strokeStyle = '#1C2330'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+  ctx.strokeStyle = C.frame; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
   ctx.beginPath();
   for (let k = 0; k < rec.samples; k++) {
     const v = Math.min(100, toFSH(value(rec, s, k)) * g); const px = x + ((k + 0.5) / rec.samples) * w, py = y + h - (v / 100) * h;
     if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
   }
-  ctx.strokeStyle = '#111'; ctx.lineWidth = Math.max(1, w / 500); ctx.stroke();
+  ctx.strokeStyle = C.trace; ctx.lineWidth = Math.max(1, w / 500); ctx.stroke();
   if (showCurve) {
     ctx.beginPath();
     for (let k = 0; k < rec.samples; k++) {
       const v = Math.min(100, toFSH(rec.curve[k]) * g); const px = x + ((k + 0.5) / rec.samples) * w, py = y + h - (v / 100) * h;
       if (k) ctx.lineTo(px, py); else ctx.moveTo(px, py);
     }
-    ctx.strokeStyle = '#3B4A63'; ctx.lineWidth = Math.max(1, w / 600); ctx.stroke();
+    ctx.strokeStyle = C.dac; ctx.lineWidth = Math.max(1, w / 450); ctx.stroke();
     const k0 = Math.round(rec.samples * 0.82), vy = y + h - (Math.min(100, toFSH(rec.curve[k0]) * g) / 100) * h;
     const fs = Math.max(10, Math.round(w / 70)); ctx.font = `600 ${fs}px Inter, system-ui, sans-serif`;
-    ctx.fillStyle = '#3B4A63'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+    ctx.fillStyle = C.dac; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
     ctx.fillText('DAC 100%', x + ((k0 + 0.5) / rec.samples) * w, Math.max(y + fs + 2, vy - 4));
   }
   if (cursor !== null && cursor !== undefined) {
     const px = x + ((cursor + 0.5) / rec.samples) * w;
-    ctx.strokeStyle = '#2B6CB0'; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.strokeStyle = C.cur; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(px, y); ctx.lineTo(px, y + h); ctx.stroke(); ctx.setLineDash([]);
   }
   ctx.restore();
 }
@@ -169,7 +177,7 @@ function renderSnapshot(rec, mark, label, opts) {
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
   const font = (px, b) => `${b ? 'bold ' : ''}${px}px Roboto, Arial, Helvetica, sans-serif`;
   const rr = (x, y, w, h, r) => { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); };
-  const hasX = rec.header.range > 0, lenX = hasX ? rec.header.range : rec.scans, rngY = opts.range || null;
+  const hasX = true, lenX = scanLen(rec), rngY = opts.range || null;
   // title bar
   ctx.fillStyle = NAVY; ctx.fillRect(0, 0, W, 86);
   ctx.fillStyle = '#fff'; ctx.font = font(32, true); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
@@ -264,6 +272,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const [gainDb, setGain] = useState(0);
   const [pal, setPal] = useState('isonic');
   const [fullScale, setFull] = useState(100);
+  const [normDac, setNormDac] = useState(false);
   const [showCurve, setShowCurve] = useState(true);
   const [drag, setDrag] = useState(false);
   const [preview, setPreview] = useState('');
@@ -296,18 +305,18 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   };
   const [tool, setTool] = useState('mark'); // 'mark' | 'measure'
   const [meas, setMeas] = useState(null); // {a:{s,k}, b:{s,k}|null}
-  const [rangeTxt, setRangeTxt] = useState(project?.isonicRange || '');
-  const setRange = (v) => { setRangeTxt(v); if (project) update((d) => { d.isonicRange = v; }); };
+  // Y range override is per scan (each .fmp has its own range); blank = the file's own range.
+  const [rangeTxt, setRange] = useState('');
   const [saving, setSaving] = useState(false);
   const entries = project?.isonic || [];
   const entryOf = (r) => (r && r.entryId ? entries.find((x) => x.id === r.entryId) : null);
   const bRef = useRef(); const aRef = useRef();
   const rec = recs[sel];
-  // Y scale: the range typed by the operator wins; otherwise the usual CUPS A-scan range of 400 mm
-  // (user 2026-12-15). The .fmp header value at 0x27 (450) is NOT the range.
-  const fileRange = 400;
+  // Y scale: the range typed by the operator wins; otherwise the file's A-scan range (header 0xf8),
+  // which is what ISONIC shows as the B-scan height (500 mm on L2960, 370 mm on L2950).
+  const fileRange = rec && rec.header.range > 0 ? rec.header.range : 400; // Y range from the file (ISONIC's B-scan height)
   const range = rangeOf(rangeTxt) || fileRange;
-  const opts = { gainDb, pal, fullScale, showCurve, meas, range };
+  const opts = { gainDb, pal, fullScale, showCurve, meas, range, normDac };
 
   const guessPoint = (r) => {
     if (!project) return '';
@@ -319,11 +328,12 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     const e = entryOf(r); const it = e?.interp;
     setSel(i); setHover(null);
     if (it) {
-      setFull(it.fullScale || 100); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
+      setFull(it.fullScale || 100); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal); setNormDac(!!it.normDac); setRange(it.range || '');
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
       wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
-      setFull(100); // fixed 100% FSH like ISONIC (user choice 2026-12-16) setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
+      setFull(100); // fixed 100% FSH like ISONIC (user choice 2026-12-16)
+      setNormDac(false); setRange(''); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
       wlAuto.current = false; driver.current = 'wl'; labelAuto.current = true; setForm({ ...blankInterp(), pointId: guessPoint(r) });
     }
   };
@@ -388,22 +398,30 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       ctx.strokeStyle = '#000'; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.stroke();
       ctx.strokeStyle = '#FFFF00'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(mx, my, 4, 0, Math.PI * 2); ctx.stroke();
     }
+    { // ISONIC: blue line at the A-scan being shown
+      const cx = bxy(rec, scan, 0, 0, 0, w, h)[0]; ctx.save(); ctx.strokeStyle = '#1E40FF'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(cx, 0); ctx.lineTo(cx, h); ctx.stroke(); ctx.restore();
+    }
     drawMeasure(ctx, rec, meas, 0, 0, w, h, range);
     if (mark) axisGuides(ctx, rec, mark, w, h, range, '#13294B');
     if (hover && !(mark && hover.s === mark.s && hover.k === mark.k)) axisGuides(ctx, rec, hover, w, h, range, '#475467');
-  }, [rec, scan, mark, gainDb, pal, fullScale, hover, meas, range]); // eslint-disable-line
+  }, [rec, scan, mark, gainDb, pal, fullScale, hover, meas, range, normDac]); // eslint-disable-line
 
   useEffect(() => {
     if (!rec || !aRef.current) return;
     const c = aRef.current; const w = c.clientWidth, h = c.clientHeight; const dpr = window.devicePixelRatio || 1;
     c.width = w * dpr; c.height = h * dpr; const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-    drawAScan(ctx, rec, scan, 0, 0, w, h, { gainDb, showCurve, cursor: hover && hover.s === scan ? hover.k : null });
+    drawAScan(ctx, rec, scan, 0, 0, w, h, { gainDb, showCurve, dark: true, cursor: hover && hover.s === scan ? hover.k : null });
     if (mark && mark.s === scan) {
       const [px, py] = axy(rec, scan, mark.k, 0, 0, w, h, Math.pow(10, gainDb / 20));
       ctx.fillStyle = '#FFD600'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(px, py, 3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#13294B'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, h); ctx.stroke(); ctx.setLineDash([]);
+      ctx.save(); ctx.setLineDash([4, 3]); ctx.strokeStyle = '#FFD600'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px, h); ctx.stroke(); ctx.setLineDash([]);
       ctx.restore();
     }
+    // ISONIC-style readout on the screen: L (X) at the top, Y / H at the hover point
+    const hk = hover && hover.s === scan ? hover.k : mark && mark.s === scan ? mark.k : null;
+    ctx.font = '600 12px Consolas, Menlo, monospace'; ctx.fillStyle = '#3CFF5A'; ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+    ctx.fillText(`L = ${fmtL(rec, scan)}`, 8, 6);
+    if (hk !== null) { ctx.textAlign = 'right'; ctx.fillText(`Y = ${fmtA(rec, hk, range)}   H = ${fmtDac(rec, value(rec, scan, hk), hk)}`, w - 8, 6); }
   }, [rec, scan, mark, gainDb, showCurve, hover, range]);
 
   // live preview of the report image
@@ -411,7 +429,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (!rec) return undefined;
     const t = setTimeout(() => setPreview(renderSnapshot(rec, mark, label, opts).toDataURL('image/png')), 250);
     return () => clearTimeout(t);
-  }, [rec, mark, label, gainDb, pal, fullScale, showCurve, meas, range]); // eslint-disable-line
+  }, [rec, mark, label, gainDb, pal, fullScale, showCurve, meas, range, normDac]); // eslint-disable-line
 
   const posB = (e) => {
     const r = bRef.current.getBoundingClientRect();
@@ -483,7 +501,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, wallLossMm: form.status === 'Completed' ? String(form.wallLossMm || '').trim() : '', pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal };
+      const interp = { status: form.status, wallLossMm: form.status === 'Completed' ? String(form.wallLossMm || '').trim() : '', pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal, normDac, range: rangeOf(rangeTxt) ? String(rangeTxt).trim() : '' };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
@@ -547,16 +565,17 @@ export default function IsonicViewer({ project, update, toast, setView }) {
           <div className="iso-main">
             <div className="iso-meta">
               <Meta k="Line" v={rec.line || '—'} /><Meta k="Pipe support" v={rec.ps || '—'} /><Meta k="Direction" v={dirLabel(rec.direction) || '—'} />
-              <Meta k="Date" v={rec.date || '—'} /><Meta k="Operator" v={rec.operator || '—'} /><Meta k="Scan length" v={rec.header.range > 0 ? `${rec.header.range} mm` : '—'} />
+              <Meta k="Date" v={rec.date || '—'} /><Meta k="Operator" v={rec.operator || '—'} /><Meta k="Scan length" v={`${scanLen(rec)} mm`} sub={`${rec.scans} A-scans · Y range ${range} mm`} />
               <Meta k="Marked indication" v={markInfo ? `H = ${markInfo.H}` : 'Click the B-scan'} sub={markInfo ? `X = ${markInfo.L} · Y = ${markInfo.A} · ${markInfo.fsh} FSH` : 'to mark the indication'} hl />
             </div>
 
             <div className="iso-tools">
               <label>Display gain <b>{gainDb >= 0 ? '+' : ''}{gainDb} dB</b><input type="range" min={-12} max={24} step={1} value={gainDb} onChange={(e) => setGain(+e.target.value)} /></label>
-              <label>Colour full scale <b>{fullScale}% FSH</b><input type="range" min={5} max={100} step={5} value={fullScale} onChange={(e) => setFull(+e.target.value)} /></label>
+              <label className="chk" title="As ISONIC Edit > Normalize to DAC: colours by % of the DAC curve instead of screen height"><input type="checkbox" checked={normDac} onChange={(e) => setNormDac(e.target.checked)} />Normalize to DAC</label>
+              <label>Colour full scale <b>{fullScale}% {normDac ? 'DAC' : 'FSH'}</b><input type="range" min={5} max={100} step={5} value={fullScale} onChange={(e) => setFull(+e.target.value)} /></label>
               <label>Palette<select value={pal} onChange={(e) => setPal(e.target.value)}><option value="isonic">ISONIC</option><option value="jet">Rainbow</option><option value="grey">Greyscale</option></select></label>
               <label className="chk"><input type="checkbox" checked={showCurve} onChange={(e) => setShowCurve(e.target.checked)} />DAC curve (100%)</label>
-              <label title="Read the A-scan range off the ISONIC screen (the distance covered by the A-scan). Used for the 'ahead' distances.">A-scan range (mm)<input className="iso-range" value={rangeTxt} onChange={(e) => setRange(e.target.value)} placeholder={`${fileRange} (default)`} /></label>
+              <label title="Read the A-scan range off the ISONIC screen (the distance covered by the A-scan). Used for the 'ahead' distances.">A-scan range (mm)<input className="iso-range" value={rangeTxt} onChange={(e) => setRange(e.target.value)} placeholder={`${fileRange} (from file)`} /></label>
             </div>
             <div className="iso-toolbar">
               <div className="tabs">
@@ -577,7 +596,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                     <div className="iso-y">{range ? <><span>{range} mm</span><span>{Math.round(range / 2)}</span><span>0</span></> : <><span>{rec.samples}</span><span>{rec.samples / 2}</span><span>0</span></>}</div>
                     <canvas ref={bRef} className="iso-b" onMouseMove={(e) => { const [s, k] = posB(e); setHover({ s, k }); }} onClick={clickB} onMouseLeave={() => setHover(null)} />
                   </div>
-                  <div className="iso-x"><span>0</span><span>{rec.header.range > 0 ? `${Math.round(rec.header.range / 2)}` : Math.round(rec.scans / 2)}</span><span>{rec.header.range > 0 ? `${rec.header.range} mm` : rec.scans}</span></div>
+                  <div className="iso-x"><span>0</span><span>{Math.round(scanLen(rec) / 2)}</span><span>{scanLen(rec)} mm</span></div>
                 </Card>
                 <Card title={<span>A-scan · X = {fmtL(rec, scan)}</span>}
                   actions={<div className="row gap"><button className="btn small ghost" onClick={() => setScan(Math.max(0, scan - 1))}>◀</button><button className="btn small ghost" onClick={() => setScan(Math.min(rec.scans - 1, scan + 1))}>▶</button></div>} className="iso-card">
@@ -637,7 +656,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 </Card>
               </div>
             </div>
-            <p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) uses the scan length from the file header; Y (ahead, along the A-scan) uses the A-scan range (400 mm by default, or the range you type), scaled over the 400 samples. Display gain and colour scale change the picture only; H is always from the recorded values. Scan length is read from the file header. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
+            <p className="muted tiny-t">H is given as % DAC: the DAC (reference) curve stored in the file is 100%, so H = recorded value / DAC value at that depth × 100. The % FSH in brackets is the screen height (recorded value × 100 / 511; 1023 = saturated). X (left-right, along the scan) is the A-scan number × the step in the file (1 mm per A-scan), as ISONIC's L; Y (ahead, along the A-scan) uses the A-scan range stored in the file (as ISONIC's B-scan height), or the range you type, over the 400 samples. Normalize to DAC colours the B-scan by % DAC instead of screen height, as in ISONIC. Display gain and colour scale change the picture only; H is always from the recorded values. Wall loss is not calculated from the signal - it is the value the operator enters. When a pipe support has several scans (upstream / downstream), the results table takes the highest wall loss entered and lists each label. A row already marked verified in the results table is never changed.</p>
           </div>
         </div>
       )}

@@ -30,6 +30,7 @@ const find = (u8, str, from = 0) => {
   return -1;
 };
 
+const stepOk = (v) => (Number.isFinite(v) && v > 0 && v < 50 ? v : 1);
 export async function parseFmp(buffer, fileName = '') {
   const u8 = new Uint8Array(buffer);
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
@@ -55,7 +56,9 @@ export async function parseFmp(buffer, fileName = '') {
   const id = parseIsonicName(fileName);
   return {
     fileName, date, operator, line: id.line, ps: id.ps, direction: id.direction,
-    header: { gain: f32(0x0f), velocity: f32(0x1b), range: f32(0xf8) },
+    // step (0x3f): mm per A-scan along the scan (1.0 in the files seen, matches ISONIC's L).
+    // range (0xf8): A-scan range in mm = the B-scan's Y axis in ISONIC (500 for L2960, 370 for L2950).
+    header: { gain: f32(0x0f), velocity: f32(0x1b), range: f32(0xf8), step: stepOk(f32(0x3f)) },
     curve, scans: n, samples: SAMPLES, data,
     peak: { raw: max, fsh: toFSH(max), scan: at[0], sample: at[1], db: dbVsCurve(max, curve[at[1]]) },
   };
