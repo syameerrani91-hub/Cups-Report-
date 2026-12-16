@@ -495,3 +495,7 @@ button.slot-empty b { font-size: 12.5px; text-transform: uppercase; letter-spaci
 button.slot-empty span { color: #8a4b4b; }
 .slot.over button.slot-empty { border-color: var(--navy-3); background: var(--blue-bg); color: var(--navy); }
 button.slot-empty:hover { background: #fff1f1; }
+/* scan slot: one scan fills the slot (user 2026-12-16) */
+.slot-row.one.scan { grid-template-columns: minmax(0, 1fr); }
+.slot.big .slot-multi > .slot-photo:only-child { grid-column: 1 / -1; max-width: 720px; width: 100%; margin: 0 auto; }
+.slot.big .slot-multi { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
