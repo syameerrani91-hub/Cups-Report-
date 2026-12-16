@@ -40,6 +40,17 @@ export function applyIsonicToPoint(d, pointId) {
     r[k] = v;
   }
   r.source = 'ISONIC Viewer';
+  // once a final dataset exists, the interpretation also updates its result (never a verified or hand-typed value)
+  const f = d.final && d.final[pointId];
+  if (f && !f.verified) {
+    // remaining thickness from the viewer is worked out from the FINAL nominal, so it belongs here too
+    for (const [k, v] of [['wallLoss', pr.wallLoss], ['resultText', pr.resultText], ['remainingWT', pr.measuredThk]]) {
+      if (k === 'remainingWT' && !v) continue;
+      if ((f.manual || []).includes(k)) continue;
+      f[k] = v;
+    }
+    if (pr.wallLoss) f.wallLossSource = 'ISONIC interpretation';
+  }
   return { kept };
 }
 

@@ -97,7 +97,6 @@ export default function Dashboard({ projects, refresh, open, toast }) {
           ['ISONIC Interpretation', 'Open .fmp files, mark the indication, enter the result'],
           ['Results Table', 'Filled from the interpretation - check and verify'],
           ['Photos', 'Add site photographs; scan images are already placed'],
-          ['PR → FR Comparison', 'Compare, verify and approve'],
           ['QC Validation', 'Clear errors before issue'],
           ['Preview & Export', 'PDF · Word · Excel'],
         ].map(([t, d], i) => (

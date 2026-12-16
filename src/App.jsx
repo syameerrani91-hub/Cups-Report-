@@ -30,9 +30,10 @@ const NAV = [
   { key: 'isonic', label: 'ISONIC Interpretation', n: '2' },
   { key: 'data', label: 'Results Table', n: '3' },
   { key: 'photos', label: 'Photos & CUPS Scans', n: '4' },
-  { key: 'compare', label: 'PR → FR Comparison', n: '5' },
-  { key: 'qc', label: 'QC Validation', n: '6' },
-  { key: 'report', label: 'Report & Export', n: '7' },
+  // PR -> FR Comparison step removed from the menu (user 2026-12-16): the final dataset is made
+  // automatically when the Final Report is opened.
+  { key: 'qc', label: 'QC Validation', n: '5' },
+  { key: 'report', label: 'Report & Export', n: '6' },
   { key: 'upload', label: 'Import Excel / PDF', n: '⇪' },
 ];
 

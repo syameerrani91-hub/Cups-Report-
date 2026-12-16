@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Area, Text, GridEditor, ListEditor, Field } from './ui.jsx';
-import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid } from '../lib/model.js';
+import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid, createFinalFromPrelim } from '../lib/model.js';
 import { buildReport } from '../lib/reportModel.js';
 import { renderPdf } from '../lib/pdfExport.js';
 import { renderDocx } from '../lib/docxExport.js';
@@ -101,7 +101,7 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
         <div><h1>Report Preview & Export</h1><p className="muted">Edit text and sections on the left; the preview on the right is the exact PDF that will be exported. Tables come from the Results Table, images from Photos & CUPS Scans.</p></div>
         <div className="tabs big">
           <button className={type === 'PR' ? 'on' : ''} onClick={() => setType('PR')}>Preliminary Report</button>
-          <button className={type === 'FR' ? 'on' : ''} disabled={!p.finalCreated} title={p.finalCreated ? '' : 'Create the final dataset in PR → FR Comparison first'} onClick={() => setType('FR')}>Final Report</button>
+          <button className={type === 'FR' ? 'on' : ''} onClick={() => { if (!p.finalCreated) { update((d) => createFinalFromPrelim(d)); toast('Final dataset created from the project data and ISONIC results'); } setType('FR'); }}>Final Report</button>
         </div>
       </div>
       <div className="export-bar">

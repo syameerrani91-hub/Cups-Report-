@@ -54,7 +54,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
   if (!p.points.length) add('error', 'ids', 'No inspection records');
   const seen = new Map();
   const ds = type === 'FR' ? p.final : p.prelim;
-  if (type === 'FR' && !p.finalCreated) add('error', 'compare', 'Final dataset not created yet - use "Create Final Report data from Preliminary" in the Comparison module');
+  if (type === 'FR' && !p.finalCreated) add('error', 'compare', 'Final dataset not created yet - open the Final Report to create it');
 
   for (const pt of p.points) {
     const L = ptLabel(pt);
@@ -113,7 +113,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
       const a = p.prelim[pt.id], b = p.final[pt.id];
       if (!a || !b) continue;
       const d = diffRecord(a, b, p);
-      if (d.differs && !b.verified) add('warning', 'compare', `${ptLabel(pt)}: preliminary vs final differ (${d.summary}) - verify in Comparison`, pt.id);
+      if (d.differs && !b.verified) add('warning', 'compare', `${ptLabel(pt)}: preliminary vs final differ (${d.summary}) - verify in Results Table`, pt.id);
     }
     const unverified = p.points.filter((pt) => p.final[pt.id] && !p.final[pt.id].verified).length;
     if (unverified) add('error', 'approval', `${unverified} final record(s) not yet verified`);

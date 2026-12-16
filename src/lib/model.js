@@ -254,6 +254,15 @@ export function createFinalFromPrelim(p) {
     // nominal WT typed in the ISONIC viewer is a final-dataset value, so it carries over
     const nom = [...(p.isonic || [])].filter((e) => e.pointId === pt.id && e.interp && String(e.interp.nominalWT || '').trim()).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0];
     p.final[pt.id] = { ...emptyFinal(), status: pr.status || 'Completed', surface: pr.surface || '', nominalWT: nom ? String(nom.interp.nominalWT).trim() : '', source: 'carried from preliminary (identification only)' };
+    // The operator's own ISONIC interpretation (not the preliminary table) fills the final result
+    // so a Final Report can be produced straight away (user 2026-12-16). Still unverified.
+    const iso = (p.isonic || []).filter((e) => e.pointId === pt.id && e.interp);
+    if (iso.length) {
+      const wls = iso.filter((e) => (e.interp.status || 'Completed') === 'Completed').map((e) => parseFloat(String(e.interp.wallLoss || '').replace('%', ''))).filter(Number.isFinite);
+      const lab = iso.map((e) => String(e.interp.label || '').trim()).filter(Boolean);
+      const thk = iso.map((e) => String(e.interp.measuredThk || '').trim()).find(Boolean) || '';
+      Object.assign(p.final[pt.id], { remainingWT: thk, wallLoss: wls.length ? String(Math.max(...wls)) : '', wallLossSource: wls.length ? 'ISONIC interpretation' : '', resultText: lab.join('; '), source: 'ISONIC Viewer' });
+    }
   }
   p.finalCreated = true;
   p.finalApproval = { approved: false, by: '', date: '', hash: '' };
