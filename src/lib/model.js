@@ -50,6 +50,10 @@ export const TOKENS = {
 };
 
 const signer = () => ({ name: '', position: '', date: '', signatureBlobId: null });
+// Report number is set by the studio from the project number (user 2026-12-16):
+// <project no>-CUPS-PR-001 for the Preliminary, <project no>-CUPS-FR-001 for the Final.
+export const projectBaseNo = (no) => String(no || '').trim().replace(/(-CUPS)?-(PR|FR)-\d+$/i, '');
+export const reportNoOf = (p, type) => { const base = projectBaseNo(p?.info?.projectNo); return base ? `${base}-CUPS-${String(type).toUpperCase()}-001` : ''; };
 const reportInfo = (rev = 'A') => ({ reportNo: '', revision: rev, prepared: signer(), reviewed: signer(), approved: signer() });
 
 export const DEFAULT_FR_TEXT = {

@@ -486,3 +486,5 @@ input::placeholder, textarea::placeholder { color: #98a2b3; }
 .iso-tools label b { text-transform: none; }
 .iso-tools select, .iso-tools input:not([type]) , .iso-tools .iso-range { font: 500 13px/1.2 Inter, system-ui, sans-serif; text-transform: none; letter-spacing: 0; }
 .iso-panel .iso-form .field-label { font-weight: 600; }
+.auto-no { display: flex; align-items: center; min-height: 34px; padding: 6px 12px; border: 1px dashed #b8c6dd; border-radius: 8px; background: #f4f7fc; font: 600 13.5px/1.2 'JetBrains Mono', Consolas, monospace; color: #13294b; letter-spacing: .02em; }
+.auto-no.empty { font: 400 12.5px/1.3 Inter, system-ui, sans-serif; color: #667085; }

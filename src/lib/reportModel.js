@@ -1,7 +1,7 @@
 // Builds a renderer-neutral report model from project data. Both the PDF and
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
-import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS } from './model.js';
+import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS, reportNoOf } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
 import { accent as accentOf, tint } from './color.js';
@@ -16,7 +16,7 @@ export async function buildReport(p, type) {
   // Modern layout shows restricted supports in neutral grey, not red (user request); Classic keeps the client colours.
   if ((p.options?.template || 'modern') === 'modern') p = { ...p, criteria: { ...p.criteria, restrictedFill: '#ECEEF3' } };
   const isFR = type === 'FR';
-  const ri = isFR ? p.info.fr : p.info.pr;
+  const ri = { ...(isFR ? p.info.fr : p.info.pr), reportNo: reportNoOf(p, isFR ? 'FR' : 'PR') };
   const hidden = new Set((isFR ? p.sections.fr.hidden : p.sections.pr.hidden) || []);
   const tx = isFR ? p.text.fr : p.text.pr;
   const ds = isFR ? 'final' : 'prelim';

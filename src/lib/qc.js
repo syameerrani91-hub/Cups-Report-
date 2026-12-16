@@ -1,6 +1,6 @@
 // Report validation. QC never changes data; it only reports.
 import { calcWallLoss, classify, parsePercent, parseNum, isBlank, pointKey, normLine, normPoint, referenceThickness } from './calc.js';
-import { recordClass, approvalValid, PHOTO_CATEGORIES, catLabel } from './model.js';
+import { recordClass, approvalValid, PHOTO_CATEGORIES, catLabel, reportNoOf } from './model.js';
 import { inferPoint } from './images.js';
 
 const CHECKS = [
@@ -28,7 +28,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
   const ptLabel = (pt) => `${pt.lineNo || '[no Line No.]'} / ${pt.point || '[no point]'}`;
 
   // ---- project information ----
-  if (isBlank(ri.reportNo)) add('error', 'info', `Missing ${type} report number`);
+  if (isBlank(reportNoOf(p, type))) add('error', 'info', `Missing project number (the ${type} report number is made from it)`);
   if (isBlank(info.startDate) || isBlank(info.endDate)) add('error', 'info', 'Missing inspection start/end date');
   else if (info.endDate < info.startDate) add('error', 'info', 'Inspection end date is before start date');
   if (type === 'FR' && isBlank(info.mobilisationDate)) add('warning', 'info', 'Mobilisation date missing (used in Introduction)');

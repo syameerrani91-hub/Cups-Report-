@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { calcWallLoss, parsePercent } from './calc.js';
-import { recordClass } from './model.js';
+import { recordClass, reportNoOf } from './model.js';
 import { runQC, resultSummary, diffRecord } from './qc.js';
 
 export function exportWorkbook(p) {
@@ -11,8 +11,8 @@ export function exportWorkbook(p) {
     ['Project Number', i.projectNo], ['Client', i.clientName], ['Platform / Asset', i.platform], ['Technique', i.technique],
     ['Location', i.location], ['Inspection Start', i.startDate], ['Inspection End', i.endDate], ['Mobilisation Date', i.mobilisationDate],
     ['Contractor', i.contractor], ['Project Status', p.status],
-    ['PR Report No', i.pr.reportNo], ['PR Revision', i.pr.revision], ['PR Prepared', i.pr.prepared.name], ['PR Reviewed', i.pr.reviewed.name], ['PR Approved', i.pr.approved.name],
-    ['FR Report No', i.fr.reportNo], ['FR Revision', i.fr.revision], ['FR Prepared', i.fr.prepared.name], ['FR Reviewed', i.fr.reviewed.name], ['FR Approved', i.fr.approved.name],
+    ['PR Report No', reportNoOf(p, 'PR')], ['PR Revision', i.pr.revision], ['PR Prepared', i.pr.prepared.name], ['PR Reviewed', i.pr.reviewed.name], ['PR Approved', i.pr.approved.name],
+    ['FR Report No', reportNoOf(p, 'FR')], ['FR Revision', i.fr.revision], ['FR Prepared', i.fr.prepared.name], ['FR Reviewed', i.fr.reviewed.name], ['FR Approved', i.fr.approved.name],
     ['Final data approved', p.finalApproval?.approved ? `Yes - ${p.finalApproval.by} ${p.finalApproval.date}` : 'No'],
     [], ['Acceptance criteria'], ...p.criteria.bands.map((b) => [b.label, `${b.minInc ? '>=' : '>'} ${b.min}% and ${b.maxInc ? '<=' : '<'} ${b.max}%`]),
   ];

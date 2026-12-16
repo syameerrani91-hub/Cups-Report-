@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Field, Text, Select, Card, FileButton, Thumb, Badge, GridEditor, Icon } from './ui.jsx';
-import { PROJECT_STATUSES, uid, defaultEquipment } from '../lib/model.js';
+import { PROJECT_STATUSES, uid, defaultEquipment, reportNoOf } from '../lib/model.js';
 import { putBlob } from '../lib/db.js';
 import { DEFAULT_CRITERIA, describeBand } from '../lib/calc.js';
 
@@ -53,7 +53,7 @@ export default function ProjectForm({ project: p, update, toast }) {
       <div className="pi-grid">
         <Card title={<span className="ch"><span className="ch-ic"><Icon k="id" /></span>Identification</span>}>
           <div className="form-grid two">
-            <Field label="Project number"><Text value={p.info.projectNo} onChange={setInfo('projectNo')} placeholder="AM-P-26-XXX" /></Field>
+            <Field label="Project number"><Text value={p.info.projectNo} onChange={setInfo('projectNo')} placeholder="AM-P-26-001" /></Field>
             <Field label="Client name"><Text value={p.info.clientName} onChange={setInfo('clientName')} placeholder="e.g. HIBISCUS MALAYSIA LIMITED" /></Field>
             <Field label="Platform / asset name"><Text value={p.info.platform} onChange={setInfo('platform')} placeholder="e.g. KNDW-D" /></Field>
             <Field label="Inspection contractor"><Text value={p.info.contractor} onChange={setInfo('contractor')} /></Field>
@@ -86,7 +86,7 @@ export default function ProjectForm({ project: p, update, toast }) {
         </div>
       }>
         <div className="form-grid">
-          <Field label="Report Number"><Text value={p.info[tab].reportNo} onChange={setRI(tab, 'reportNo')} placeholder={tab === 'pr' ? 'AM-P-26-XXX-PR-001' : 'AM-P-26-XXX-CUPS-FR-001'} /></Field>
+          <Field label="Report Number" hint="Set automatically from the project number"><div className={`auto-no ${reportNoOf(p, tab) ? '' : 'empty'}`}>{reportNoOf(p, tab) || `Enter the project number above (e.g. AM-P-26-001) → AM-P-26-001-CUPS-${tab.toUpperCase()}-001`}</div></Field>
           <Field label="Report Revision"><Text value={p.info[tab].revision} onChange={setRI(tab, 'revision')} /></Field>
         </div>
         <table className="tbl signoff">
