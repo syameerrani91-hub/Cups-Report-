@@ -263,7 +263,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
   const [hover, setHover] = useState(null);
   const [gainDb, setGain] = useState(0);
   const [pal, setPal] = useState('isonic');
-  const [fullScale, setFull] = useState(25);
+  const [fullScale, setFull] = useState(100);
   const [showCurve, setShowCurve] = useState(true);
   const [drag, setDrag] = useState(false);
   const [preview, setPreview] = useState('');
@@ -319,11 +319,11 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     const e = entryOf(r); const it = e?.interp;
     setSel(i); setHover(null);
     if (it) {
-      setFull(it.fullScale || 25); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
+      setFull(it.fullScale || 100); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal);
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
       wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
-      setFull(Math.max(5, Math.min(100, Math.ceil(r.peak.fsh / 5) * 5))); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
+      setFull(100); // fixed 100% FSH like ISONIC (user choice 2026-12-16) setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
       wlAuto.current = false; driver.current = 'wl'; labelAuto.current = true; setForm({ ...blankInterp(), pointId: guessPoint(r) });
     }
   };
