@@ -18,8 +18,10 @@ const stops = (s) => (t) => {
   return s[s.length - 1][1];
 };
 // ISONIC-style: pale pink background, red, yellow, green, cyan, blue, black at full scale.
-// Matched to ISONIC FloorMap-L screenshots of L2960: red streaks from ~15%, yellow hot spots ~35%.
-const ISONIC = stops([[0, [253, 242, 240]], [0.05, [248, 204, 200]], [0.15, [226, 52, 48]], [0.35, [255, 236, 60]], [0.6, [76, 175, 80]], [0.8, [0, 188, 212]], [0.92, [25, 55, 160]], [1, [0, 0, 0]]]);
+// Fitted pixel-by-pixel to an ISONIC FloorMap-L screenshot of L2960 at 0 dB (2026-12-16):
+// white -> red linear up to ~16% FSH, red -> orange -> yellow by ~35% FSH. Above that the
+// screenshot had no data, so green / cyan / blue / black are kept as before.
+const ISONIC = stops([[0, [255, 245, 245]], [0.16, [255, 0, 0]], [0.25, [255, 120, 0]], [0.35, [245, 232, 0]], [0.55, [40, 180, 60]], [0.75, [0, 190, 220]], [0.9, [30, 50, 200]], [1, [0, 0, 0]]]);
 const JET = (t) => { const c = (x) => Math.max(0, Math.min(1, x)); return [c(1.5 - Math.abs(4 * t - 3)), c(1.5 - Math.abs(4 * t - 2)), c(1.5 - Math.abs(4 * t - 1))].map((v) => Math.round(v * 255)); };
 const GREY = (t) => { const v = Math.round(255 * (1 - t)); return [v, v, v]; };
 const PALETTES = { isonic: ISONIC, jet: JET, grey: GREY };
@@ -115,7 +117,7 @@ function drawBScan(ctx, rec, x, y, w, h, { gainDb, pal, fullScale, normDac }) {
   }
   const off = document.createElement('canvas'); off.width = rec.scans; off.height = rec.samples;
   off.getContext('2d').putImageData(img, 0, 0);
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high'; ctx.drawImage(off, x, y, w, h); // smooth scaling so a bigger view does not look blocky
+  ctx.imageSmoothingEnabled = false; ctx.drawImage(off, x, y, w, h); // no smoothing: sharp pixels as ISONIC (user 2026-12-16)
 }
 const bxy = (rec, s, k, x, y, w, h) => [x + ((s + 0.5) / rec.scans) * w, y + h - ((k + 0.5) / rec.samples) * h];
 
