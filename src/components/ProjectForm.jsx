@@ -86,6 +86,7 @@ export default function ProjectForm({ project: p, update, toast }) {
         </div>
       }>
         <div className="form-grid">
+          <Field label="Project No" hint="Type only this - the report number is made from it"><Text value={p.info.projectNo} onChange={setInfo('projectNo')} placeholder="AM-P-26-001" /></Field>
           <Field label="Report Number" hint="Set automatically from the project number"><div className={`auto-no ${reportNoOf(p, tab) ? '' : 'empty'}`}>{reportNoOf(p, tab) || `Enter the project number above (e.g. AM-P-26-001) → AM-P-26-001-CUPS-${tab.toUpperCase()}-001`}</div></Field>
           <Field label="Report Revision"><Text value={p.info[tab].revision} onChange={setRI(tab, 'revision')} /></Field>
         </div>
