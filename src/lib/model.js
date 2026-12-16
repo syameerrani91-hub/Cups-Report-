@@ -9,10 +9,13 @@ export const SURFACES = ['Satisfactory', 'Rusty Surface', 'Coating Damage', 'Oth
 export const PHOTO_CATEGORIES = [
   { key: 'general', label: 'General View', required: true },
   { key: 'access', label: 'Close View', required: true }, // was 'Access Point View'; close-up of the support (user, 2026-12-10)
-  { key: 'bottom', label: 'View From Bottom Side', required: false }, // optional since 2026-12-10
-  { key: 'additional', label: 'Additional Inspection View', required: false },
+  // 2026-12-16: per PS the user wants only the CUPS scan + General View + Close View.
+  // bottom / additional are kept so older projects still open; the UI no longer offers them.
+  { key: 'bottom', label: 'View From Bottom Side', required: false, legacy: true },
+  { key: 'additional', label: 'Additional Inspection View', required: false, legacy: true },
   { key: 'scan', label: 'CUPS Scan Image', required: true },
 ];
+export const SLOT_CATEGORIES = PHOTO_CATEGORIES.filter((c) => !c.legacy);
 export const catLabel = (k) => PHOTO_CATEGORIES.find((c) => c.key === k)?.label || k;
 
 export const PR_SECTIONS = [

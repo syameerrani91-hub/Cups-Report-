@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Thumb, FileButton, Modal, useBlobUrl } from './ui.jsx';
-import { PHOTO_CATEGORIES, catLabel, uid } from '../lib/model.js';
+import { PHOTO_CATEGORIES, SLOT_CATEGORIES, catLabel, uid } from '../lib/model.js';
 import { putBlob, deleteBlob, getBlob } from '../lib/db.js';
 import { arrange, pathOf, byName } from '../lib/photoArrange.js';
 import { sha256, inferPoint, inferCategory, imageSize, drawAnnotations, loadImage, parseIsonicName, DIRECTIONS, dirLabel } from '../lib/images.js';
@@ -90,7 +90,7 @@ export default function PhotoManager({ project: p, update, toast }) {
   return (
     <div className="page wide">
       <div className="page-head">
-        <div><h1>Photos & CUPS Scans</h1><p className="muted">Upload a folder per joint (folder named by line no. and PS, e.g. <code>50-PL-04522 PS-1</code>) and the photos are placed automatically: General, Bottom, Access, then Additional, in the order they were taken. A keyword in the file name (general / bottom / access) overrides the order. Check and confirm; drag to correct.</p></div>
+        <div><h1>Photos & CUPS Scans</h1><p className="muted">Upload a folder per joint (folder named by line no. and PS, e.g. <code>50-PL-04522 PS-1</code>) and the photos are placed automatically: the first one taken goes to General View, the next to Close View. A keyword in the file name (general / close) overrides the order. Extra photos stay in the library. Check and confirm; drag to correct.</p></div>
         <div className="row gap">
           <FileButton multiple accept="image/*" onFiles={(f) => upload(f, 'photo')}>Upload photographs</FileButton>
           <FileButton directory multiple onFiles={(f) => upload(f, 'photo')} className="btn primary">Upload photo folders</FileButton>
@@ -118,13 +118,18 @@ export default function PhotoManager({ project: p, update, toast }) {
         <div className="pl-board">
           {pt ? (
             <Card title={`Report layout: ${pt.lineNo} / ${pt.point}`} actions={<button className="btn small" onClick={confirmAll}>Confirm all assignments</button>}>
+              {/* same order as the report sheet: CUPS scan on top, then General View | Close View */}
+              <div className="slot-row one scan"><Slot cat="scan" pt={pt} big multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
               <div className="slot-row two">
                 <Slot cat="general" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} />
-                <Slot cat="bottom" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} />
+                <Slot cat="access" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} />
               </div>
-              <div className="slot-row one"><Slot cat="access" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
-              <div className="slot-row two"><Slot cat="additional" pt={pt} multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
-              <div className="slot-row one"><Slot cat="scan" pt={pt} big multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
+              {['bottom', 'additional'].some((c) => p.photos.some((x) => x.pointId === pt.id && x.category === c)) && (
+                <div className="slot-row two legacy">
+                  <div className="small muted" style={{ gridColumn: '1 / -1' }}>Older photo slots (not printed in the report) - drag a photo to General or Close View, or unassign it.</div>
+                  {['bottom', 'additional'].filter((c) => p.photos.some((x) => x.pointId === pt.id && x.category === c)).map((c) => <Slot key={c} cat={c} pt={pt} multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} />)}
+                </div>
+              )}
             </Card>
           ) : <div className="empty">Select an inspection point.</div>}
         </div>
@@ -146,7 +151,7 @@ export default function PhotoManager({ project: p, update, toast }) {
                 </select>
                 <select value={ph.category || ''} onChange={(e) => assign(ph.id, ph.pointId, e.target.value)} disabled={!ph.pointId}>
                   <option value="">— slot —</option>
-                  {PHOTO_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                  {SLOT_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                 </select>
                 <div className="row gap">
                   {ph.pointId && !ph.confirmed && <button className="btn tiny primary" onClick={() => patch(ph.id, (x) => { x.confirmed = true; })}>Confirm</button>}

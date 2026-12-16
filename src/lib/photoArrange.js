@@ -6,7 +6,7 @@
 // is left unconfirmed for the user to check.
 import { inferPoint, inferCategory } from './images.js';
 
-const SLOT_ORDER = ['general', 'access', 'bottom'];
+const SLOT_ORDER = ['general', 'access']; // only General + Close per PS (user 2026-12-16)
 
 export const pathOf = (f) => f.webkitRelativePath || f.relativePath || f.name;
 export const byName = (a, b) => pathOf(a).localeCompare(pathOf(b), undefined, { numeric: true });
@@ -19,14 +19,15 @@ export function arrange(photos, points, existing = []) {
   const out = photos.map((ph) => {
     const pt = inferPoint(ph.path, points);
     const named = inferCategory(ph.path.split('/').pop());
-    return { pointId: pt ? pt.id : null, category: named && named !== 'scan' ? named : '', source: pt ? (ph.path.includes('/') ? 'folder' : 'filename') : '' };
+    return { pointId: pt ? pt.id : null, category: named === 'general' || named === 'access' ? named : '', source: pt ? (ph.path.includes('/') ? 'folder' : 'filename') : '' };
   });
   for (const o of out) if (o.pointId && o.category) (used[o.pointId] ||= new Set()).add(o.category);
   for (const o of out) {
     if (!o.pointId || o.category) continue;
     const u = (used[o.pointId] ||= new Set());
-    o.category = SLOT_ORDER.find((c) => !u.has(c)) || 'additional';
-    u.add(o.category);
+    const c = SLOT_ORDER.find((x) => !u.has(x));
+    if (!c) { o.pointId = null; o.source = ''; continue; } // both slots taken: leave it in the library, unassigned
+    o.category = c; u.add(c);
   }
   return out;
 }
