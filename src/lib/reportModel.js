@@ -614,7 +614,8 @@ function dashboard(p, ds, withLegend, compact) {
     ? `${nHigh} pipe support${nHigh > 1 ? 's' : ''} need${nHigh > 1 ? '' : 's'} attention (${high.join(' / ')} indication${cnt.unclassified ? ' or classification pending' : ''}).${nRes ? ` ${nRes} could not be fully scanned.` : ''}`
     : `No ${high.join(' or ')} indications were found.${nRes ? ` ${nRes} pipe support${nRes > 1 ? 's' : ''} could not be fully scanned.` : ''}`, fill: nHigh ? '#FFF4E5' : '#E8F5E9', color: nHigh ? '#8A4B00' : '#1B5E20' });
 
-  if (compact && !findings.length) return out; // results table follows on the same page
+  // 'Key findings requiring attention' table removed (user 2026-12-17)
+  if (out) return out;
   out.push({ t: 'subheading', text: 'Key findings requiring attention' });
   if (!findings.length) out.push({ t: 'para', text: 'None - all inspected pipe supports show no indication above the lowest classification.', size: 9.5 });
   else {
