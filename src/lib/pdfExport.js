@@ -44,19 +44,7 @@ export function buildDocDefinition(model) {
     pageMargins: margins,
     info: { title: `${model.headerTitle} ${model.reportNo || ''}`.trim(), subject: 'CUPS Inspection Report', creator: 'CUPS Inspection Report Studio' },
     defaultStyle: { font: 'Roboto', fontSize: 10, color: '#000' },
-    background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: [
-      // navy hero band with a thin accent edge; logo card and title sit on it
-      { type: 'rect', x: 0, y: 0, w: size.width, h: 470, color: '#0E2140' },
-      { type: 'polyline', closePath: true, points: [{ x: size.width * 0.52, y: 0 }, { x: size.width, y: 0 }, { x: size.width, y: 470 }, { x: size.width * 0.78, y: 470 }], color: '#13294B' },
-      ...Array.from({ length: 15 }, (_, i) => ({ type: 'line', x1: size.width * 0.55 + i * 18, y1: 140, x2: size.width * 0.55 + i * 18, y2: 455, lineWidth: 0.4, lineColor: '#1F3A63' })),
-      ...Array.from({ length: 9 }, (_, i) => ({ type: 'line', x1: size.width * 0.55, y1: 140 + i * 39, x2: size.width, y2: 140 + i * 39, lineWidth: 0.4, lineColor: '#1F3A63' })),
-      { type: 'polyline', points: coverTrace(size.width, 440), lineWidth: 3, lineColor: '#1B4C8F' },
-      { type: 'polyline', points: coverTrace(size.width, 440), lineWidth: 1.1, lineColor: '#5FA2FF' },
-      { type: 'rect', x: 32, y: 30, w: size.width - 64, h: 78, r: 10, color: '#FFFFFF' },
-      { type: 'line', x1: size.width / 2, y1: 44, x2: size.width / 2, y2: 94, lineWidth: 0.8, lineColor: '#E4E7EC' },
-      { type: 'rect', x: 0, y: 470, w: size.width, h: 4, color: '#3D8BFF' },
-      { type: 'rect', x: 0, y: size.height - 40, w: size.width, h: 40, color: '#0E2140' },
-    ] } : null),
+    background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: coverBackground(model.sections[0].blocks[0].coverStyle, size) } : null),
     watermark: model.draft ? { text: 'DRAFT', color: '#C00000', opacity: 0.07, bold: true } : undefined,
     header: (page, count, size) => {
       if (hasCover && page === 1) return null;
@@ -370,8 +358,16 @@ function modernCover(b, avail) {
   // A-scan style signal trace, logos in one white card, big title, report-no chip,
   // project details as tiles, then the approval block.
   const half = avail / 2;
-  const logo = (l, name, ph) => (l ? { width: half, image: l.dataUrl, fit: [170, 46], alignment: 'center' }
-    : { width: half, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: b.draft || !name ? 1 : 0, alignment: 'center', margin: [0, 16, 0, 0] });
+  // white chip that hugs the logo (no spare white around it - user 2026-12-17)
+  const logo = (l, name, ph, right) => {
+    const P = 7;
+    let iw = 120, ih = 34;
+    if (l) { const k = Math.min(160 / (l.width || 160), 46 / (l.height || 46)); iw = (l.width || 160) * k; ih = (l.height || 46) * k; }
+    const cw = iw + P * 2, ch = ih + P * 2, x0 = right ? half - cw : 0;
+    const inner = l ? { image: l.dataUrl, width: iw, height: ih, relativePosition: { x: x0 + P, y: -ch + P } }
+      : { text: b.draft || !name ? `${ph} LOGO` : name, width: cw, alignment: 'center', fontSize: b.draft || !name ? 6.5 : 11, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, relativePosition: { x: x0, y: -ch / 2 - 5 } };
+    return { width: half, stack: [{ canvas: [{ type: 'rect', x: x0, y: 0, w: cw, h: ch, r: 5, color: '#FFFFFF' }] }, inner] };
+  };
   const eyebrow = [b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] : '', 'CUPS INSPECTION'].filter(Boolean).join('   ·   ');
   const repNo = (b.info.find(([k]) => k === 'Report No.') || [])[1] || '';
   const tiles = b.info.filter(([k]) => k !== 'Report No.');
@@ -380,10 +376,59 @@ function modernCover(b, avail) {
     { text: v || '-', fontSize: 10, bold: true, color: NAVY, margin: [0, 4, 0, 0] },
   ], margin: [9, 7, 6, 7] });
   const rows = []; for (let r = 0; r < tiles.length; r += 3) rows.push([0, 1, 2].map((c) => (tiles[r + c] ? tile(tiles[r + c]) : { text: '' })));
+  const approval = (w) => ({ table: { widths: w, body: [
+    [{ text: '', fillColor: NAVY }, headCell('Prepared'), headCell('Reviewed'), headCell('Approved')],
+    [lab('Name'), val(s.prepared.name), val(s.reviewed.name), val(s.approved.name)],
+    [lab('Position'), val(s.prepared.position), val(s.reviewed.position), val(s.approved.position)],
+    [{ ...lab('Sign'), margin: [4, 14, 4, 14] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+  ] }, layout: MLINE, unbreakable: true });
+  const titleTwo = b.modernTitle.replace(' Report', '\nReport');
+  if (b.coverStyle === 'split') {
+    // Split: navy side column with the title, white right side with logos, details and approval
+    const RX = 258, RW = A4.w - RX - 40;
+    const lg = (l, name, ph) => (l ? { image: l.dataUrl, fit: [128, 44] } : { text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, margin: [0, 14, 0, 14] });
+    const item = ([k, v]) => ({ stack: [{ text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9 }, { text: v || '-', fontSize: 10.5, bold: true, color: NAVY, margin: [0, 3, 0, 0] }], margin: [0, 0, 8, 18] });
+    const rw4 = [RW * 0.2, RW * 0.8 / 3, RW * 0.8 / 3, RW * 0.8 / 3].map((x) => x - 8);
+    return { stack: [
+      { absolutePosition: { x: 36, y: 70 }, columns: [{ width: 172, stack: [
+        { text: eyebrow.toUpperCase(), fontSize: 7.5, bold: true, color: '#7FB2FF', characterSpacing: 1.6, lineHeight: 1.4 },
+        { text: titleTwo, fontSize: 30, bold: true, color: '#FFFFFF', lineHeight: 1.05, margin: [0, 14, 0, 0] },
+        { canvas: [{ type: 'rect', x: 0, y: 0, w: 48, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
+        { text: b.modernSub, fontSize: 10.5, color: '#C9D6EA', margin: [0, 14, 0, 0], lineHeight: 1.25 },
+        { text: 'REPORT NO.', fontSize: 7, bold: true, color: '#7FB2FF', characterSpacing: 1.2, margin: [0, 230, 0, 4] },
+        { text: repNo, fontSize: 10.5, bold: true, color: '#FFFFFF' },
+      ] }] },
+      { absolutePosition: { x: RX, y: 54 }, columns: [{ width: RW, stack: [
+        { columns: [{ width: RW / 2, ...lg(b.clientLogo, b.clientName, 'CLIENT'), alignment: 'left' }, { width: RW / 2, ...lg(b.contractorLogo, b.contractorName, 'CONTRACTOR'), alignment: 'right' }] },
+        { canvas: [{ type: 'line', x1: 0, y1: 0, x2: RW, y2: 0, lineWidth: 0.6, lineColor: '#D0D5DD' }], margin: [0, 30, 0, 70] },
+        { text: 'PROJECT DETAILS', fontSize: 8, bold: true, color: '#3D8BFF', characterSpacing: 1.4, margin: [0, 0, 0, 14] },
+        { columns: [{ width: '*', stack: tiles.filter((_, i) => i % 2 === 0).map(item) }, { width: '*', stack: tiles.filter((_, i) => i % 2 === 1).map(item) }] },
+        { text: 'DOCUMENT APPROVAL', fontSize: 8, bold: true, color: '#3D8BFF', characterSpacing: 1.4, margin: [0, 50, 0, 8] },
+        { ...approval(rw4), fontSize: 8.5 },
+      ] }] },
+    ] };
+  }
+  if (b.coverStyle === 'minimal') {
+    // Minimal: white page, ultrasonic wavefront arcs, big navy title, details on a light grey base
+    const lg = (l, name, ph, al) => (l ? { width: 180, image: l.dataUrl, fit: [160, 50], alignment: al } : { width: 180, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 18, 0, 0] });
+    return {
+      absolutePosition: { x: 45, y: 48 },
+      stack: [
+        { columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
+        { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#3D8BFF', characterSpacing: 2, margin: [22, 92, 0, 10] },
+        { text: titleTwo, fontSize: 40, bold: true, color: '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
+        { text: b.modernSub, fontSize: 12.5, color: '#475467', margin: [22, 16, 0, 0] },
+        { text: [{ text: 'REPORT NO.  ', fontSize: 7.5, bold: true, color: '#667085', characterSpacing: 1 }, { text: repNo, fontSize: 11, bold: true, color: '#0E2140' }], margin: [22, 18, 0, 0] },
+        { table: { widths: [avail / 3 - 2.5, avail / 3 - 2.5, avail / 3 - 2.5], body: rows }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.6), vLineWidth: (i) => (i === 0 ? 3 : 0.6), vLineColor: (i) => (i === 0 ? '#0E2140' : '#E4E7EC'), hLineColor: () => '#E4E7EC', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 92, 0, 0] },
+        { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 22, 0, 6] },
+        { ...approval(w4), fillColor: '#FFFFFF' },
+      ],
+    };
+  }
   return {
     absolutePosition: { x: 45, y: 46 },
     stack: [
-      { columns: [logo(b.clientLogo, b.clientName, 'CLIENT'), logo(b.contractorLogo, b.contractorName, 'CONTRACTOR')], columnGap: 0 },
+      { columns: [logo(b.clientLogo, b.clientName, 'CLIENT'), logo(b.contractorLogo, b.contractorName, 'CONTRACTOR', true)], columnGap: 0 },
       { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#7FB2FF', characterSpacing: 2, margin: [0, 92, 0, 10] },
       { text: b.modernTitle.replace(' Report', '\nReport'), fontSize: 38, bold: true, color: '#FFFFFF', lineHeight: 1.02 },
       { canvas: [{ type: 'rect', x: 0, y: 0, w: 64, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
@@ -402,6 +447,40 @@ function modernCover(b, avail) {
       ] }, layout: MLINE, unbreakable: true },
     ],
   };
+}
+
+
+// Cover backgrounds, one per cover style (user picks in Report & Export).
+function coverBackground(style, size) {
+  const W = size.width, H = size.height;
+  const foot = { type: 'rect', x: 0, y: H - 40, w: W, h: 40, color: '#0E2140' };
+  if (style === 'split') return [
+    { type: 'rect', x: 0, y: 0, w: 228, h: H, color: '#0E2140' },
+    { type: 'polyline', closePath: true, points: [{ x: 0, y: H * 0.62 }, { x: 228, y: H * 0.5 }, { x: 228, y: H }, { x: 0, y: H }], color: '#13294B' },
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({ type: 'ellipse', x: 228, y: H * 0.5, r1: 40 + i * 32, r2: 40 + i * 32, lineWidth: 0.6, lineColor: i % 2 ? '#1F3A63' : '#24467A' })),
+    { type: 'rect', x: 0, y: 0, w: 228, h: 0.1, color: '#0E2140' },
+    { type: 'rect', x: 228, y: 0, w: 5, h: H, color: '#3D8BFF' },
+    { type: 'rect', x: 233, y: 0, w: W - 233, h: H, color: '#FFFFFF' },
+    { type: 'rect', x: 233, y: H - 40, w: W - 233, h: 40, color: '#F3F5F9' },
+  ];
+  if (style === 'minimal') return [
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ type: 'ellipse', x: W + 60, y: 330, r1: 50 + i * 28, r2: 50 + i * 28, lineWidth: i === 2 ? 1.4 : 0.6, lineColor: i === 2 ? '#3D8BFF' : '#D6E2F5' })),
+    { type: 'line', x1: 45, y1: 122, x2: W - 45, y2: 122, lineWidth: 0.6, lineColor: '#D0D5DD' },
+    { type: 'rect', x: 45, y: 214, w: 6, h: 150, color: '#0E2140' },
+    { type: 'rect', x: 0, y: 470, w: W, h: H - 470, color: '#F3F5F9' },
+    foot,
+  ];
+  // 'hero' (v13)
+  return [
+    { type: 'rect', x: 0, y: 0, w: W, h: 470, color: '#0E2140' },
+    { type: 'polyline', closePath: true, points: [{ x: W * 0.52, y: 0 }, { x: W, y: 0 }, { x: W, y: 470 }, { x: W * 0.78, y: 470 }], color: '#13294B' },
+    ...Array.from({ length: 15 }, (_, i) => ({ type: 'line', x1: W * 0.55 + i * 18, y1: 140, x2: W * 0.55 + i * 18, y2: 455, lineWidth: 0.4, lineColor: '#1F3A63' })),
+    ...Array.from({ length: 9 }, (_, i) => ({ type: 'line', x1: W * 0.55, y1: 140 + i * 39, x2: W, y2: 140 + i * 39, lineWidth: 0.4, lineColor: '#1F3A63' })),
+    { type: 'polyline', points: coverTrace(W, 440), lineWidth: 3, lineColor: '#1B4C8F' },
+    { type: 'polyline', points: coverTrace(W, 440), lineWidth: 1.1, lineColor: '#5FA2FF' },
+    { type: 'rect', x: 0, y: 470, w: W, h: 4, color: '#3D8BFF' },
+    foot,
+  ];
 }
 
 // A-scan style trace for the cover hero (deterministic).
