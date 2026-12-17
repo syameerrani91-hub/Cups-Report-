@@ -413,16 +413,17 @@ function modernCover(b, avail) {
     // navy title; project details stacked vertically in one table (report no. first, no contractor)
     const det = [['Report No.', repNo], ...tiles.filter(([k]) => k !== 'Inspection Contractor')];
     const lg = (l, name, ph, al) => (l ? { width: 180, image: l.dataUrl, fit: [160, 48], alignment: al } : { width: 180, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 16, 0, 0] });
+    const dk = b.coverTint === 'navy'; // dark navy title area (user 2026-12-17 "biru gelap macam sebelum ni")
     return { stack: [
       { absolutePosition: { x: 45, y: 40 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
       { absolutePosition: { x: 45, y: 160 }, columns: [{ width: avail, stack: [
-        { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#3D8BFF', characterSpacing: 2, margin: [22, 0, 0, 10] },
-        { text: titleTwo, fontSize: 38, bold: true, color: '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
-        { text: b.modernSub, fontSize: 12, color: '#475467', margin: [22, 14, 0, 0] },
+        { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: dk ? '#7FB2FF' : '#3D8BFF', characterSpacing: 2, margin: [22, 0, 0, 10] },
+        { text: titleTwo, fontSize: 38, bold: true, color: dk ? '#FFFFFF' : '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
+        { text: b.modernSub, fontSize: 12, color: dk ? '#C9D6EA' : '#475467', margin: [22, 14, 0, 0] },
         // report information block, three layouts (user 2026-12-17: darker background, "not project details")
         // no heading above the block (user 2026-12-17 "takyah tulis report information")
         { text: '', margin: [0, 28, 0, 0] },
-        coverDetails(b.coverDetails || 'grid', det, avail, COVER_TINTS[b.coverTint] ? '#FFFFFF' : null),
+        coverDetails(b.coverDetails || 'rows', det, avail, COVER_TINTS[b.coverTint] ? '#FFFFFF' : null, dk ? '#3D8BFF' : null),
       ] }] },
       { absolutePosition: { x: 45, y: 520 }, columns: [{ width: avail, stack: [
         { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
@@ -481,7 +482,7 @@ function modernCover(b, avail) {
 
 
 // Cover "report information" block for the white cover: slate rows, navy panel, or a card grid.
-function coverDetails(style, det, avail, card) {
+function coverDetails(style, det, avail, card, bar) {
   const Z = { paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
   if (style === 'grid') {
     const [rep, ...rest] = det;
@@ -491,17 +492,25 @@ function coverDetails(style, det, avail, card) {
     ], fillColor: card || '#E3E9F2', margin: [16, 9, 10, 9] });
     const rows = [[{ ...cell(rep, true), colSpan: 2 }, {}]];
     for (let i = 0; i < rest.length; i += 2) rows.push([cell(rest[i]), rest[i + 1] ? cell(rest[i + 1]) : { text: '', fillColor: card || '#E3E9F2' }]);
-    return { table: { widths: [avail / 2 - 3, avail / 2 - 3], body: rows }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === rows.length ? 0 : 1.5), vLineWidth: (i) => (i === 0 ? 6 : i === 1 ? 1.5 : 0), vLineColor: (i) => (i === 0 ? '#0E2140' : card ? '#D9E2EE' : '#FFFFFF'), hLineColor: () => (card ? '#D9E2EE' : '#FFFFFF') } };
+    return { table: { widths: [avail / 2 - 3, avail / 2 - 3], body: rows }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === rows.length ? 0 : 1.5), vLineWidth: (i) => (i === 0 ? 6 : i === 1 ? 1.5 : 0), vLineColor: (i) => (i === 0 ? bar || '#0E2140' : card ? '#D9E2EE' : '#FFFFFF'), hLineColor: () => (card ? '#D9E2EE' : '#FFFFFF') } };
+  }
+  if (style === 'rows') {
+    // plain label | value rows, no fill and no row lines (user 2026-12-17 "susunan tulisan macam ni")
+    const dk = !!bar;
+    return { table: { widths: [130, avail - 136], body: det.map(([k, v]) => [
+      { text: k.toUpperCase(), fontSize: 7, bold: true, color: dk ? '#8FB4E8' : '#667085', characterSpacing: 1, margin: [16, 7, 4, 5] },
+      { text: v || '-', fontSize: 11, bold: true, color: dk ? '#FFFFFF' : '#0E2140', margin: [4, 5, 6, 5] },
+    ]) }, layout: { ...Z, hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => bar || '#0E2140' } };
   }
   const navy = style === 'navy';
   return { table: { widths: [140, avail - 146], body: det.map(([k, v]) => [
     { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: navy ? '#8FB4E8' : '#5B6B82', characterSpacing: 0.9, margin: [16, 8, 4, 6] },
     { text: v || '-', fontSize: 10.5, bold: true, color: navy ? '#FFFFFF' : '#0E2140', margin: [4, 6, 10, 6] },
-  ]) }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === det.length ? 0 : 0.8), hLineColor: () => (navy ? '#1F3A63' : '#FFFFFF'), vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => (navy ? '#3D8BFF' : '#0E2140'), fillColor: () => (navy ? '#0E2140' : card || '#E3E9F2') } };
+  ]) }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === det.length ? 0 : 0.8), hLineColor: () => (navy ? '#1F3A63' : '#FFFFFF'), vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => (navy ? '#3D8BFF' : bar || '#0E2140'), fillColor: () => (navy ? '#0E2140' : card || '#E3E9F2') } };
 }
 
 // Cover backgrounds, one per cover style (user picks in Report & Export).
-const COVER_TINTS = { white: null, ice: '#EEF3F9', sky: '#E3EDFB', steel: '#D9E2EE' }; // title-area colour on the white cover (user 2026-12-17)
+const COVER_TINTS = { white: null, ice: '#EEF3F9', sky: '#E3EDFB', steel: '#D9E2EE', navy: '#0E2140' }; // title-area colour on the white cover (user 2026-12-17)
 function coverBackground(style, size, tint) {
   const W = size.width, H = size.height;
   const foot = { type: 'rect', x: 0, y: H - 40, w: W, h: 40, color: '#0E2140' };
@@ -517,8 +526,8 @@ function coverBackground(style, size, tint) {
   if (style === 'white') return [
     ...(COVER_TINTS[tint] ? [{ type: 'rect', x: 0, y: 118, w: W, h: 500 - 118, color: COVER_TINTS[tint] }] : []),
     // wavefront arcs removed (user 2026-12-17 "logo bulat ni xpayah")
-    { type: 'line', x1: 45, y1: 118, x2: W - 45, y2: 118, lineWidth: 0.6, lineColor: '#D0D5DD' },
-    { type: 'rect', x: 45, y: 182, w: 6, h: 118, color: '#0E2140' },
+    ...(COVER_TINTS[tint] ? [] : [{ type: 'line', x1: 45, y1: 118, x2: W - 45, y2: 118, lineWidth: 0.6, lineColor: '#D0D5DD' }]),
+    { type: 'rect', x: 45, y: 182, w: 6, h: 118, color: tint === 'navy' ? '#3D8BFF' : '#0E2140' },
     { type: 'rect', x: 0, y: 500, w: W, h: H - 500, color: '#F3F5F9' },
     foot,
   ];
