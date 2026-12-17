@@ -94,9 +94,9 @@ export default function DataManager({ project: p, update, toast, setView }) {
           <table className="tbl data">
             <thead>
               <tr>
-                <th className="stk stk-1"><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th className="stk stk-2">No.</th><th className="stk stk-3">Line No.</th><th>Pipe Size</th><th>Location</th><th>Insp. Point</th><th>Status</th>
-                {isFinal ? <><th>Nominal WT (mm)</th><th>Reference basis</th><th>Calculated WL</th></> : <><th>Measured Thk (mm)</th><th>Probe Used</th></>}
-                <th>Wall Loss (%)</th><th>Classification</th><th>Result text (if no %)</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
+                <th className="stk stk-1"><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th className="stk stk-2">No.</th><th className="stk stk-3">Line No.</th><th>Size</th><th>Location</th><th>PS</th><th>Status</th>
+                {isFinal ? <><th>Nominal WT (mm)</th><th>Reference basis</th><th>Calculated WL</th></> : <><th title="Measured thickness (mm)">Thk (mm)</th><th>Probe Used</th></>}
+                <th>WL (%)</th><th>Classification</th><th>Result text (if no %)</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
               </tr>
             </thead>
             <tbody>
@@ -112,13 +112,13 @@ export default function DataManager({ project: p, update, toast, setView }) {
                 return (
                   <tr key={pt.id} className={`${restricted ? 'row-restricted' : ''} ${r.verified ? '' : 'row-unverified'} ${picked.has(pt.id) ? 'row-picked' : ''}`}>
                     <td className="stk stk-1"><input type="checkbox" checked={picked.has(pt.id)} onChange={() => pick(pt.id)} /></td>
-                    <td className="nowrap stk stk-2">{i + 1}
-                      <div className="mv"><button className="btn tiny ghost mv-b" title="Move up" aria-label="Move up" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost mv-b" title="Move down" aria-label="Move down" onClick={() => move(i, 1)}>▼</button></div>
+                    <td className="nowrap stk stk-2"><div className="no-cell">{i + 1}
+                      <div className="mv"><button className="btn tiny ghost mv-b" title="Move up" aria-label="Move up" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost mv-b" title="Move down" aria-label="Move down" onClick={() => move(i, 1)}>▼</button></div></div>
                     </td>
-                    <td className="stk stk-3"><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={pt.lineNo ? 'w-line' : 'w-line req'} /></td>
-                    <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="w-s" /></td>
-                    <td><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="w-m" list="loc-list" placeholder="choose or type" /></td>
-                    <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={pt.point ? 'w-s' : 'w-s req'} /></td>
+                    <td className="stk stk-3"><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={pt.lineNo ? 'w-line' : 'w-line req'} title={pt.lineNo || ''} /></td>
+                    <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="w-xs" /></td>
+                    <td><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="w-loc" list="loc-list" placeholder="choose or type" title={pt.deck || ''} /></td>
+                    <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={pt.point ? 'w-xs' : 'w-xs req'} /></td>
                     <td><select className="w-status" value={r.status} onChange={(e) => setRec(pt.id, 'status', e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
                     {isFinal ? (
                       <>
@@ -136,11 +136,11 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       </>
                     ) : (
                       <>
-                        <td><Text value={r.measuredThk} onChange={(v) => setRec(pt.id, 'measuredThk', v)} className={!r.measuredThk && !restricted ? 'w-s req' : 'w-s'} placeholder="mm" /></td>
-                        <td><Text value={r.probe} onChange={(v) => setRec(pt.id, 'probe', v)} className="w-m" /></td>
+                        <td><Text value={r.measuredThk} onChange={(v) => setRec(pt.id, 'measuredThk', v)} className={!r.measuredThk && !restricted ? 'w-xs req' : 'w-xs'} placeholder="mm" /></td>
+                        <td><Text value={r.probe} onChange={(v) => setRec(pt.id, 'probe', v)} className="w-probe" /></td>
                       </>
                     )}
-                    <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-s" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}{isFinal && <><div className="muted tiny-t">Previous:</div><Text value={r.prevWallLoss} onChange={(v) => setRec(pt.id, 'prevWallLoss', v)} className="w-s" placeholder="prev %" title="Wall loss from the previous campaign (optional)" /></>}</td>
+                    <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-xs" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}{isFinal && <><div className="muted tiny-t">Previous:</div><Text value={r.prevWallLoss} onChange={(v) => setRec(pt.id, 'prevWallLoss', v)} className="w-s" placeholder="prev %" title="Wall loss from the previous campaign (optional)" /></>}</td>
                     <td className="cls-cell">
                       {cls.label ? <ClassBadge label={cls.label} p={p} /> : wl !== null ? <Badge kind="red" title={cls.reason || crit?.reason}>{PENDING}</Badge> : <span className="muted">—</span>}
                       {!restricted && wl !== null && (

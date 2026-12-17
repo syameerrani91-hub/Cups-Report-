@@ -131,7 +131,7 @@ export default function PhotoManager({ project: p, update, toast }) {
               <button key={x.id} className={`pt-item ${sel === x.id ? 'on' : ''}`} onClick={() => setSel(x.id)}
                 onDragOver={(e) => e.preventDefault()} onDrop={(e) => { const id = e.dataTransfer.getData('photo'); if (id) assign(id, x.id, p.photos.find((y) => y.id === id)?.kind === 'scan' ? 'scan' : 'general'); }}>
                 <span>{i + 1}. {x.lineNo || '[no line]'} <b>{x.point}</b></span>
-                <span>{unconf && <Badge kind="amber" title="auto-assigned, not confirmed">?</Badge>} <Badge kind={c.have === c.need ? 'green' : c.have ? 'amber' : 'red'}>{c.have}/{c.need}</Badge></span>
+                <span>{unconf && <Badge kind="amber" title="auto-assigned, not confirmed">?</Badge>} <Badge kind={c.have === c.need ? 'green' : c.have ? 'amber' : 'grey'}>{c.have}/{c.need}</Badge></span>
               </button>
             );
           })}
@@ -209,8 +209,8 @@ function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview
   };
   return (
     <div className={`slot ${over ? 'over' : ''} ${big ? 'big' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData('photo'); if (id) assign(id, pt.id, cat); else if (e.dataTransfer.files?.length) dropFiles(e.dataTransfer.files, pt.id, cat, multi); }}>
-      <div className="slot-head"><b>{catLabel(cat)}</b>{required && !photos.length && <Badge kind="red">missing</Badge>}{photos.length > 1 && !multi && <Badge kind="amber">{photos.length} images</Badge>}</div>
-      {!photos.length && <FileButton className="slot-empty" accept="image/*" multiple={!!multi} onFiles={(f) => dropFiles(f, pt.id, cat, multi)}><b>{required ? 'Photo missing' : 'Optional'}</b><span>Drag a photo here from your computer, or click to choose</span></FileButton>}
+      <div className="slot-head"><b>{catLabel(cat)}</b>{required && !photos.length && <Badge kind="grey">{cat === 'scan' ? 'no scan yet' : 'no photo yet'}</Badge>}{photos.length > 1 && !multi && <Badge kind="amber">{photos.length} images</Badge>}</div>
+      {!photos.length && <FileButton className="slot-empty" accept="image/*" multiple={!!multi} onFiles={(f) => dropFiles(f, pt.id, cat, multi)}><b>{cat === 'scan' ? 'Add CUPS scan image' : required ? 'Add photo' : 'Optional'}</b><span>{cat === 'scan' ? 'Comes from ISONIC Interpretation, or drag a scan image here / click to choose' : 'Drag a photo here from your computer, or click to choose'}</span></FileButton>}
       <div className={multi ? 'slot-multi' : ''}>
         {photos.map((ph) => (
           <div key={ph.id} className="slot-photo" draggable onDragStart={(e) => e.dataTransfer.setData('photo', ph.id)}>

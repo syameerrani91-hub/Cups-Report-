@@ -549,6 +549,12 @@ export default function IsonicViewer({ project, update, toast, setView }) {
           <div className="iso-drop-icon">〰</div>
           <b>Drop ISONIC .fmp files here</b>
           <div className="muted small">e.g. <code>L2950.ps1.upstream..fmp</code> · several files at once is fine</div>
+          <ol className="iso-how">
+            <li><b>Open</b> the .fmp files of the job (named line.psN.upstream / downstream)</li>
+            <li><b>Click</b> the indication on the B-scan and read the % / thickness</li>
+            <li><b>Confirm defect</b> - the row and the scan image go into the report</li>
+          </ol>
+          {project && project.points.length > 0 && <div className="muted small">This project already has {project.points.length} row(s) in the Results Table{(project.isonic || []).length ? '' : ' (entered or imported without .fmp files)'}.</div>}
         </div>
       ) : (
         <div className="iso-layout" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); load([...e.dataTransfer.files]); }}>
