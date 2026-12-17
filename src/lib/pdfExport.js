@@ -436,13 +436,14 @@ function modernCover(b, avail) {
         ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 12, 0, 0] })] : []),
         // PRELIMINARY / FINAL badge removed (user 2026-12-17 "ni buang")
         { table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid, margin: [0, 50, 0, 0] },
-        { table: { widths: aw.map((w) => w - 1.2), body: [
-          [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
-          [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
-          [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
-          [{ ...RL('Sign'), margin: [6, 16, 4, 16] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
-        ] }, layout: grid, margin: [0, 44, 0, 0] },
       ] }] },
+      // sign-off box sits low on the page (user 2026-12-17 "align dekat bawah sikit")
+      { absolutePosition: { x: 45, y: 655 }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
+        [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
+        [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
+        [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
+        [{ ...RL('Sign'), margin: [6, 16, 4, 16] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+      ] }, layout: grid }] },
     ] };
   }
   if (b.coverStyle === 'white') {
