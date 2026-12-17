@@ -482,6 +482,9 @@ function remarksText(p, rec, isFR) {
 // Results table. The FR Inspection Summary uses the same columns as the PR
 // (user 2026-12-17: "nk tabel tu sama dgn yg prelim"); FR reads the final data,
 // remaining wall thickness goes in Measured Thickness, probe comes from the PR record.
+// Location typed in capitals (e.g. MEZZANINE DECK) prints in Title Case like the other columns (user 2026-12-17).
+const deckCase = (d) => { const t = String(d || '').trim(); return t && t === t.toUpperCase() && /[A-Z]{2}/.test(t) ? t.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t; };
+
 function prTable(p, ds = 'prelim') {
   const isFR = ds === 'final';
   const header = [hdr(['No', 'Line No.', 'Pipe Size', 'Measured Thickness', 'Probe Used', 'Location', 'Inspection Point', 'Surface Condition', 'Result (%Wall Loss)', 'Remarks'])];
@@ -494,7 +497,7 @@ function prTable(p, ds = 'prelim') {
       { text: String(i + 1) }, line, pt.pipeSize ? { text: pt.pipeSize } : pend(),
       mm(r.measuredThk) ? { text: mm(r.measuredThk) } : restricted ? { text: 'N/A' } : pend(),
       r.probe ? { text: r.probe } : restricted ? { text: 'N/A' } : { text: '' },
-      { text: pt.deck || '' }, pt.point ? { text: pt.point } : pend(),
+      { text: deckCase(pt.deck) }, pt.point ? { text: pt.point } : pend(),
       { text: r.surface || (restricted ? 'N/A' : '') },
       resultCell(p, r, false), { ...remarksText(p, r, false), color: restricted ? resCol(p) : undefined },
     ];
