@@ -99,7 +99,7 @@ export default function ProjectForm({ project: p, update, toast }) {
           <Field label="Report Revision"><Text value={p.info[tab].revision} onChange={setRI(tab, 'revision')} /></Field>
         </div>
         <table className="tbl signoff">
-          <thead><tr><th /><th>Name</th><th>Position</th><th>Signature image (optional)</th></tr></thead>
+          <thead><tr><th /><th>Name</th><th>Position</th><th>Date</th><th>Signature image (optional)</th></tr></thead>
           <tbody>
             {['prepared', 'reviewed', 'approved'].map((r) => (
               <tr key={r}>
@@ -109,6 +109,7 @@ export default function ProjectForm({ project: p, update, toast }) {
                   <option value="">- choose -</option>
                   {[...new Set([...POSITIONS, p.info[sgn(tab, r)][r].position].filter(Boolean))].map((x) => <option key={x}>{x}</option>)}
                 </select></td>
+                <td><Text type="date" value={p.info[sgn(tab, r)][r].date || ''} onChange={setSigner(tab, r, 'date')} /></td>{/* sign-off date back on the cover (user 2026-12-17) */}
                 <td className="row gap">
                   {p.info[sgn(tab, r)][r].signatureBlobId && <Thumb blobId={p.info[sgn(tab, r)][r].signatureBlobId} className="sig-thumb" />}
                   <FileButton className="btn small" accept="image/*" onFiles={(f) => uploadTo(f, (d, id) => { d.info[sgn(tab, r)][r].signatureBlobId = id; if (r === 'prepared') d.info.fr.prepared.signatureBlobId = id; })}>Upload</FileButton>

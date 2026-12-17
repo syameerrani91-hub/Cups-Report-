@@ -19,6 +19,7 @@ async function getPdfMake() {
 
 const A4 = { w: 595.28, h: 841.89 };
 const NAVY = '#13294B', ACCENT = '#2B6CB0';
+const fmtSignDate = (d) => { const m = String(d || '').match(/^(\d{4})-(\d{2})-(\d{2})$/); return m ? `${m[3]}/${m[2]}/${m[1]}` : String(d || ''); };
 let MOD = false; // modern template active for the current render
 const MLINE = { hLineWidth: (i, node) => (i === 0 || i === node.table.body.length ? 0.8 : 0.5), vLineWidth: () => 0.5, hLineColor: () => '#C5CCD8', vLineColor: () => '#DDE2EA', paddingTop: () => 4, paddingBottom: () => 4, paddingLeft: () => 4, paddingRight: () => 4 };
 const LINE = { hLineWidth: () => 0.75, vLineWidth: () => 0.75, hLineColor: () => '#000', vLineColor: () => '#000', paddingTop: () => 4, paddingBottom: () => 4, paddingLeft: () => 3, paddingRight: () => 3 };
@@ -431,11 +432,11 @@ function modernCover(b, avail) {
     const infoH = f.rows.reduce((t, r) => t + rowH(r), 0);
     const titleH = 202 + (f.line ? 30 : 0) + (lines(f.technique, avail, 15) - 1) * 18 + (lines(f.scope, avail, 13) - 1) * 16 + (lines(f.platform, avail, 13) - 1) * 16;
     const need = titleH + 20 + infoH + 22;
-    let titleY = 175, signY = 620; // normal layout
+    let titleY = 175, signY = 612; // normal layout
     if (titleY + need > signY) titleY = Math.max(110, signY - need); // long text: lift the title first
-    if (titleY + need > signY) signY = Math.min(660, titleY + need); // then let the sign-off box slide down
+    if (titleY + need > signY) signY = Math.min(652, titleY + need); // then let the sign-off box slide down
     const infoY = signY - 22 - infoH;
-    const sigBig = (x) => (x.img ? { image: x.img.dataUrl, fit: [120, 60], alignment: 'center', margin: [0, 6, 0, 6] } : { text: ' ', margin: [0, 30, 0, 30] });
+    const sigBig = (x) => (x.img ? { image: x.img.dataUrl, fit: [110, 46], alignment: 'center', margin: [0, 4, 0, 4] } : { text: ' ', margin: [0, 20, 0, 20] });
     return { stack: [
       { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
       { absolutePosition: { x: 45, y: titleY }, columns: [{ width: avail, stack: [
@@ -455,7 +456,8 @@ function modernCover(b, avail) {
         [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
         [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
         [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
-        [{ ...RL('Sign'), margin: [6, 34, 4, 34] }, sigBig(s.prepared), sigBig(s.reviewed), sigBig(s.approved)], // taller sign row (user 2026-12-17)
+        [RL('Date'), RV(fmtSignDate(s.prepared.date)), RV(fmtSignDate(s.reviewed.date)), RV(fmtSignDate(s.approved.date))], // blank = write by hand (user 2026-12-17)
+        [{ ...RL('Sign'), margin: [6, 24, 4, 24] }, sigBig(s.prepared), sigBig(s.reviewed), sigBig(s.approved)], // taller sign row (user 2026-12-17)
       ] }, layout: grid }] },
     ] };
   }
