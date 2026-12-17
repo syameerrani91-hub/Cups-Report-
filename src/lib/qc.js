@@ -43,7 +43,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
     const s = ri[r];
     if (isBlank(s.name)) add('error', 'signoff', `${cap(r)} by: name missing`);
     if (isBlank(s.position)) add('warning', 'signoff', `${cap(r)} by: position missing`);
-    if (isBlank(s.date)) add('warning', 'signoff', `${cap(r)} by: date missing`);
+    // sign-off date removed from the studio and reports (user 2026-12-17) - no date check
   }
   if (isBlank(ri.approved.name)) add('warning', 'signoff', 'Approved by: not yet filled (leave blank only if client approves on signed copy)');
 

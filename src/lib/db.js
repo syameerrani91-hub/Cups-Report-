@@ -80,8 +80,12 @@ export async function exportProjectBackup(p) {
 }
 
 export async function importProjectBackup(file, newId) {
-  const data = JSON.parse(await file.text());
-  if (data.format !== 'cups-report-studio-backup') throw new Error('Not a CUPS Report Studio backup file');
+  let data;
+  try { data = JSON.parse(await file.text()); } catch { throw new Error('This file is not a valid .json project file'); }
+  if (data.format !== 'cups-report-studio-backup' || !data.project) throw new Error('Not a CUPS Report Studio backup file');
+  // same project already in this browser: ask before replacing it (bug check 2026-12-17)
+  const existing = await getProject(data.project.id);
+  if (existing && !window.confirm(`Project ${existing.info?.projectNo || data.project.id} is already in this browser. Replace it with the version in this file?`)) return null;
   for (const [id, url] of Object.entries(data.blobs || {})) {
     const blob = await (await fetch(url)).blob();
     await putBlob(id, blob);

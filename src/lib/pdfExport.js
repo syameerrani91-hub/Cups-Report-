@@ -370,7 +370,7 @@ function modernCover(b, avail) {
   };
   const eyebrow = [b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] : '', 'CUPS INSPECTION'].filter(Boolean).join('   ·   ');
   const repNo = (b.info.find(([k]) => k === 'Report No.') || [])[1] || '';
-  const tiles = b.info.filter(([k]) => k !== 'Report No.');
+  const tiles = b.info.filter(([k]) => k !== 'Report No.' && k !== 'Inspection Contractor'); // no contractor on any cover (user 2026-12-17)
   const tile = ([k, v]) => ({ stack: [
     { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9 },
     { text: v || '-', fontSize: 10, bold: true, color: NAVY, margin: [0, 4, 0, 0] },

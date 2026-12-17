@@ -155,6 +155,8 @@ export async function buildReport(p, type) {
   if (!hidden.has('details')) {
     const pts = orderedPoints(p, 'FR');
     let first = true;
+    // empty project: keep the heading so the TOC page reference resolves (bug 2026-12-17)
+    if (!pts.length) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: [{ t: 'heading', text: `${num.details}      ${title('details')}`, id: 'sec_details', toc: true }, { t: 'para', text: 'No pipe supports recorded yet - Pending Verification.' }] });
     for (let i = 0; i < pts.length; i++) {
       const pt = pts[i];
       const rec = p.final[pt.id] || {};
