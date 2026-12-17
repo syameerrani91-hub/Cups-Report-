@@ -128,8 +128,8 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
               ))}
             </div>
             {(p.options.template || 'modern') === 'modern' && <div className="seg" style={{ marginTop: 8 }}><span className="small muted" style={{ marginRight: 6 }}>Cover</span>
-              {[['hero', 'Navy hero'], ['split', 'Split'], ['minimal', 'Minimal white']].map(([k, l]) => (
-                <button key={k} className={`btn small ${(p.options.coverStyle || 'minimal') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverStyle = k; })}>{l}</button>
+              {[['white', 'White'], ['minimal', 'Navy panel'], ['hero', 'Navy hero'], ['split', 'Split']].map(([k, l]) => (
+                <button key={k} className={`btn small ${(p.options.coverStyle || 'white') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverStyle = k; })}>{l}</button>
               ))}</div>}
             <p className="muted small">Modern adds a results dashboard, key findings, plain-language legend and per-support summary banners. Classic matches the original layout.</p>
           </Card>

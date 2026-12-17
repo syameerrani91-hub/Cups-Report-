@@ -57,7 +57,7 @@ export async function buildReport(p, type) {
         signers,
         modernTitle: isFR ? 'Final Inspection Report' : 'Preliminary Inspection Report',
         clientLogo: logos.client, contractorLogo: logos.contractor, clientName: p.info.clientName || '', contractorName: p.info.contractor || '', draft: qc.errors > 0 || (isFR && !approvalValid(p)),
-        coverStyle: p.options?.coverStyle || 'minimal', // user chose Minimal white 2026-12-17
+        coverStyle: p.options?.coverStyle || 'white', // white page + vertical details (user 2026-12-17)
         modernSub: `${p.info.technique || 'CUPS'} on ${String(p.info.scopeTitle || 'selected pipe supports').toLowerCase()}`,
         info: [
           ['Client', p.info.clientName || PENDING], ['Platform / Asset', p.info.platform || PENDING],
