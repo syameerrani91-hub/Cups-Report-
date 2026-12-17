@@ -35,7 +35,7 @@ nav { padding: 10px 8px; flex: 1; overflow-y: auto; }
 .sidebar-foot .muted { color: #b7c3d8; }
 .save { margin-bottom: 6px; font-weight: 600; } .save-saving { color: #ffd479; } .save-error { color: #ff8a80; } .save-saved { color: #9be29f; }
 .main { flex: 1; min-width: 0; }
-.page { padding: 22px 28px 60px; max-width: 1250px; } .page.wide, .page.full { max-width: none; }
+.page { padding: 22px 28px 60px; max-width: none; } /* fill wide screens (user 2026-12-17) */ .page.wide, .page.full { max-width: none; }
 .page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
 
 /* controls */
@@ -205,7 +205,7 @@ select.w-surf { width: 150px; }
 .tiny-select { padding: 1px 4px; font-size: 11px; height: 22px; width: auto; }
 
 /* ---------------- Dashboard ---------------- */
-.dash { max-width: 1320px; }
+.dash { max-width: none; }
 .dash-hero { display: flex; justify-content: space-between; align-items: center; gap: 24px; padding: 26px 30px; margin-bottom: 18px; border-radius: 14px; color: #fff;
   background: radial-gradient(120% 140% at 100% 0%, #2d5597 0%, #13294b 55%, #0c1b33 100%); box-shadow: 0 10px 30px -12px #13294b88; position: relative; overflow: hidden; }
 .dash-hero::after { content: ''; position: absolute; right: -60px; bottom: -80px; width: 260px; height: 260px; border-radius: 50%; background: #ffffff0d; pointer-events: none; }
