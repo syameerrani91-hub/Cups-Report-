@@ -426,10 +426,13 @@ function modernCover(b, avail) {
           { text: repNo, fontSize: 10, bold: true, color: '#FFFFFF', fillColor: '#1E3A66', margin: [9, 4, 10, 4] },
         ]] }, layout: 'noBorders', margin: [0, 18, 0, 0] },
       ] }] },
-      tag('CUPS PROBE', 318, 258), tag('BEAM PATH', 392, 318, '#5FA2FF'), tag('PIPE', 535, 340), tag('CONTACT ZONE', 470, 414, '#FF8A3D'), tag('PIPE SUPPORT', 476, 456), tag('L', 416, 288),
-      { absolutePosition: { x: 45, y: 542 }, columns: [{ width: avail, stack: [
-        { table: { widths: [avail * 0.31 - 2.5, avail * 0.23 - 2.5, avail * 0.12 - 2.5, avail * 0.34 - 2.5], body: [tiles4.map(tile)] }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.6), vLineWidth: (i) => (i === 0 ? 3 : 0.6), vLineColor: (i) => (i === 0 ? '#0E2140' : '#E4E7EC'), hLineColor: () => '#E4E7EC', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
-        { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 16, 0, 6] },
+      // project details inside the navy panel, under the report no. (user 2026-12-17)
+      { absolutePosition: { x: 45, y: 430 }, columns: [{ width: avail, table: { widths: [avail * 0.31 - 2.5, avail * 0.23 - 2.5, avail * 0.12 - 2.5, avail * 0.34 - 2.5], body: [tiles4.map(([k, v]) => ({ stack: [
+        { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#7FB2FF', characterSpacing: 0.9 },
+        { text: v || '-', fontSize: 10, bold: true, color: '#FFFFFF', margin: [0, 4, 0, 0] },
+      ], margin: [10, 8, 6, 8] }))] }, layout: { hLineWidth: (i) => (i === 0 ? 0.6 : 0.6), vLineWidth: (i) => (i === 0 ? 3 : 0.6), vLineColor: (i) => (i === 0 ? '#3D8BFF' : '#2A4A78'), hLineColor: () => '#2A4A78', fillColor: () => '#13294B', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }] },
+      { absolutePosition: { x: 45, y: 552 }, columns: [{ width: avail, stack: [
+        { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
         { ...approval(w4), unbreakable: false },
       ] }] },
     ] };
@@ -484,29 +487,7 @@ function coverBackground(style, size) {
       { type: 'line', x1: 45, y1: T, x2: W - 45, y2: T, lineWidth: 0.6, lineColor: '#D0D5DD' },
       { type: 'rect', x: 0, y: T, w: W, h: B - T, color: '#0E2140' },
       ...grid,
-      // pipe (side view) with end ellipse and centre line
-      { type: 'rect', x: 300, y: 330, w: W - 300, h: 74, color: '#12284C' },
-      { type: 'line', x1: 300, y1: 330, x2: W, y2: 330, lineWidth: 1.3, lineColor: C },
-      { type: 'line', x1: 300, y1: 404, x2: W, y2: 404, lineWidth: 1.3, lineColor: C },
-      { type: 'line', x1: 300, y1: 336, x2: W, y2: 336, lineWidth: 0.5, lineColor: '#3E5F8F' },
-      { type: 'line', x1: 300, y1: 398, x2: W, y2: 398, lineWidth: 0.5, lineColor: '#3E5F8F' },
-      { type: 'ellipse', x: 300, y: 367, r1: 10, r2: 37, lineWidth: 1.3, lineColor: C, color: '#163260' },
-      { type: 'line', x1: 284, y1: 367, x2: W, y2: 367, lineWidth: 0.5, lineColor: '#4C6E9E', dash: { length: 8, space: 3 } },
-      // pipe support: saddle, web, base plate
-      { type: 'rect', x: 420, y: 404, w: 92, h: 8, lineWidth: 1.2, lineColor: C, color: '#12284C' },
-      { type: 'rect', x: 461, y: 412, w: 10, h: 64, lineWidth: 1.2, lineColor: C, color: '#12284C' },
-      { type: 'rect', x: 404, y: 476, w: 124, h: 8, lineWidth: 1.2, lineColor: C, color: '#12284C' },
-      ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({ type: 'line', x1: 404 + i * 20, y1: 492, x2: 414 + i * 20, y2: 484, lineWidth: 0.6, lineColor: '#4C6E9E' })),
-      // contact zone (where CUPS looks)
-      { type: 'ellipse', x: 466, y: 404, r1: 44, r2: 6, lineWidth: 1.6, lineColor: OR },
-      // probe + cable + zig-zag beam to the contact zone
-      { type: 'line', x1: 372, y1: 318, x2: 352, y2: 270, lineWidth: 0.8, lineColor: '#8FB4E8' },
-      { type: 'rect', x: 360, y: 316, w: 24, h: 14, r: 2, color: '#3D8BFF' },
-      { type: 'polyline', points: [{ x: 372, y: 330 }, ...beam.slice(1), { x: 466, y: 404 }], lineWidth: 1.1, lineColor: HI, dash: { length: 4, space: 2 } },
-      // dimension line probe -> support centre
-      { type: 'line', x1: 372, y1: 296, x2: 466, y2: 296, lineWidth: 0.6, lineColor: '#8FB4E8' },
-      { type: 'line', x1: 372, y1: 290, x2: 372, y2: 312, lineWidth: 0.6, lineColor: '#8FB4E8' },
-      { type: 'line', x1: 466, y1: 290, x2: 466, y2: 398, lineWidth: 0.6, lineColor: '#8FB4E8', dash: { length: 2, space: 2 } },
+      // pipe-support line drawing removed (user 2026-12-17)
       { type: 'rect', x: 0, y: B, w: W, h: 4, color: '#3D8BFF' },
       { type: 'rect', x: 0, y: B + 4, w: W, h: H - B - 4, color: '#F3F5F9' },
       foot,
