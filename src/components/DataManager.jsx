@@ -67,7 +67,6 @@ export default function DataManager({ project: p, update, toast, setView }) {
       <div className="row gap between">
         <div />
         <div className="row gap">
-          <datalist id="loc-list">{[...new Set(['Top Deck', 'Sea Deck', 'Mezzanine Deck', 'Middle Deck', ...p.points.map((x) => x.deck).filter(Boolean)])].map((x) => <option key={x} value={x} />)}</datalist>
           <input className="search" placeholder="Filter by line / point / location" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn" onClick={verifyAll} disabled={!p.finalCreated}>Mark visible as verified</button>
           <button className="btn primary" onClick={add}>+ Add inspection point</button>
@@ -89,33 +88,26 @@ export default function DataManager({ project: p, update, toast, setView }) {
               <button className="btn small ghost" onClick={() => setPicked(new Set())}>Clear selection</button>
             </div>
           )}
-          {isFinal && (
-            <div className="row gap" style={{ margin: '4px 0 8px' }}>
-              <span className="small">Previous campaign (optional, for comparison):</span>
-              <Text value={p.info.prevCampaign} onChange={(v) => update((d) => { d.info.prevCampaign = v; })} placeholder="e.g. March 2024" className="w-m" />
-              <span className="muted small">Enter previous wall loss per row under "Wall Loss". Shown in the report only when filled.</span>
-            </div>
-          )}
           {/* Remarks: pick a standard remark or type a new one; remarks already used in this project are offered too */}
           <datalist id="remark-options">
             {[...new Set([...REMARK_OPTIONS, ...Object.values(p.prelim || {}), ...Object.values(p.final || {})].map((x) => (typeof x === 'string' ? x : x && x.remarks) || '').map((x) => x.trim()).filter(Boolean))].map((x) => <option key={x} value={x} />)}
           </datalist>
           <table className="tbl data fit">
             <colgroup>
-              <col style={{ width: 28 }} /><col style={{ width: 40 }} /><col className="c-pipe" /><col style={{ width: 118 }} />
-              <col style={{ width: isFinal ? 114 : 104 }} /><col style={{ width: isFinal ? 92 : 74 }} /><col style={{ width: 150 }} /><col className="c-result" />
+              <col style={{ width: 28 }} /><col style={{ width: 40 }} /><col className="c-pipe" /><col style={{ width: 160 }} />
+              <col style={{ width: 104 }} /><col style={{ width: 84 }} /><col style={{ width: 140 }} /><col className="c-result" />
               <col style={{ width: 66 }} /><col style={{ width: 30 }} />
             </colgroup>
             <thead>
               <tr>
                 <th><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th>
                 <th>No.</th>
-                <th>Line No.<small>Size · Location</small></th>
-                <th>PS<small>Status · Probe</small></th>
-                {isFinal ? <th>Nominal WT<small>Remaining · Basis</small></th> : <th>Thk (mm)<small>Probe used</small></th>}
-                <th>WL (%){isFinal && <small>Calc · Previous</small>}</th>
+                <th>Line No.<small>PS · Size</small></th>
+                <th>Location</th>
+                <th>Nominal<small>Remaining · mm</small></th>
+                <th>WL (%)</th>
                 <th>Classification</th>
-                <th>Result text (if no %)<small>Remarks · Surface</small></th>
+                <th>Result<small>Remarks · Surface</small></th>
                 <th className="center">Verified</th><th />
               </tr>
             </thead>
@@ -126,8 +118,8 @@ export default function DataManager({ project: p, update, toast, setView }) {
                 const cls = recordClass(r, p.criteria);
                 const wl = parsePercent(r.wallLoss);
                 const crit = wl !== null ? classify(wl, p.criteria) : null;
-                const calc = isFinal ? calcWallLoss(r) : null;
-                const calcMismatch = calc && calc.value !== null && wl !== null && Math.abs(calc.value - wl) > (p.criteria.calcTolerance ?? 2);
+                const calc = calcWallLoss(r);
+                const calcMismatch = calc.value !== null && wl !== null && Math.abs(calc.value - wl) > (p.criteria.calcTolerance ?? 2);
                 const restricted = r.status !== 'Completed';
                 return (
                   <tr key={pt.id} className={`${restricted ? 'row-restricted' : ''} ${r.verified ? '' : 'row-unverified'} ${picked.has(pt.id) ? 'row-picked' : ''}`}>
@@ -136,38 +128,22 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       <div className="mv"><button className="btn tiny ghost mv-b" title="Move up" aria-label="Move up" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost mv-b" title="Move down" aria-label="Move down" onClick={() => move(i, 1)}>▼</button></div></div>
                     </td>
                     <td>
-                      <Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={`fw strong ${pt.lineNo ? '' : 'req'}`} title={pt.lineNo || ''} placeholder="Line no." />
-                      <div className="sub2"><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="sz" placeholder="Size" title="Pipe size" /><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="fw" list="loc-list" placeholder="Location" title={pt.deck || 'Location'} /></div>
+                      <Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={`fw strong ${pt.lineNo ? '' : 'req'}`} placeholder="Line no." />
+                      <div className="sub2"><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={`ps ${pt.point ? '' : 'req'}`} placeholder="PS" /><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="fw" placeholder="Size" /></div>
+                      {restricted && <div className="st-note">{r.status}</div>}
+                    </td>
+                    <td><DeckSelect value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} extra={p.points.map((x) => x.deck)} /></td>
+                    <td>
+                      <Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={`fw ${!r.nominalWT && !restricted ? 'req' : ''}`} placeholder="Nominal" />
+                      <Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className="fw sub" placeholder="Remaining" />
                     </td>
                     <td>
-                      <Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={`fw ${pt.point ? '' : 'req'}`} placeholder="PS" />
-                      <select className="fw sub" value={r.status} onChange={(e) => setRec(pt.id, 'status', e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select>
-                      <Text value={r.probe} onChange={(v) => setRec(pt.id, 'probe', v)} className="fw sub" placeholder="Probe" title={r.probe ? `Probe: ${r.probe}` : 'Probe used'} />
-                    </td>
-                    {isFinal ? (
-                      <td>
-                        <Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={`fw ${!r.nominalWT && !restricted ? 'req' : ''}`} placeholder="Nominal mm" title="Nominal wall thickness (mm) - Final Report" />
-                        <Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className={`fw sub ${!r.remainingWT && !restricted ? 'req' : ''}`} placeholder="Remaining mm" title="Remaining / measured thickness (mm) - printed as Measured Thk in the PR" />
-                        <select className="fw sub" value={r.refBasis} onChange={(e) => setRec(pt.id, 'refBasis', e.target.value)} title="Reference basis for the wall-loss check"><option value="nominal">Nominal WT</option><option value="verified">Verified ref.</option></select>
-                        {r.refBasis === 'verified' && <Text value={r.refWT} onChange={(v) => setRec(pt.id, 'refWT', v)} className="fw sub" placeholder="ref mm" />}
-                      </td>
-                    ) : (
-                      <td>
-                        <Text value={r.measuredThk} onChange={(v) => setRec(pt.id, 'measuredThk', v)} className={`fw ${!r.measuredThk && !restricted ? 'req' : ''}`} placeholder="mm" title="Measured thickness (mm)" />
-                        <Text value={r.probe} onChange={(v) => setRec(pt.id, 'probe', v)} className="fw sub" placeholder="Probe" title={r.probe || 'Probe used'} />
-                      </td>
-                    )}
-                    <td>
-                      <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="fw strong" placeholder="%" title={isFinal && r.wallLossSource ? `Source: ${r.wallLossSource}` : 'Wall loss (%)'} />
-                      {isFinal && (
-                        <>
-                          <div className="calc-l" title="Calculated from nominal and remaining thickness - for checking only">
-                            {calc.value !== null ? <b className={calcMismatch || calc.error ? 'err-text' : ''}>{calc.value.toFixed(1)}%</b> : <span className="muted">calc —</span>}
-                            {calc.value !== null && !calc.error && wl === null && <button className="btn tiny" title="Copy calculated value into Wall Loss - you remain responsible for verifying it" onClick={() => update((d) => { const x = d.final[pt.id]; x.wallLoss = String(+calc.value.toFixed(1)); x.wallLossSource = 'calculated (accepted by user)'; if (!x.manual.includes('wallLoss')) x.manual.push('wallLoss'); })}>Use</button>}
-                          </div>
-                          {(calc.error || calcMismatch) && <div className="err-text tiny-t">{calc.error || '≠ reported'}</div>}
-                          <Text value={r.prevWallLoss} onChange={(v) => setRec(pt.id, 'prevWallLoss', v)} className="fw sub" placeholder="prev %" title="Wall loss from the previous campaign (optional)" />
-                        </>
+                      <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="fw strong" placeholder="%" />
+                      {calc.value !== null && (calcMismatch || (wl === null && calc.value > 0)) && (
+                        <div className="calc-l" title="Worked out from nominal and remaining thickness - for checking only">
+                          <span className={calcMismatch ? 'err-text' : 'muted'}>calc {calc.value.toFixed(1)}%</span>
+                          {!calc.error && wl === null && <button className="btn tiny" title="Copy into Wall Loss - you remain responsible for verifying it" onClick={() => update((d) => { const v = String(+calc.value.toFixed(1)); for (const st of [d.final, d.prelim]) { const x = st[pt.id]; if (!x) continue; x.wallLoss = v; if (!x.manual.includes('wallLoss')) x.manual.push('wallLoss'); } d.final[pt.id].wallLossSource = 'calculated (accepted by user)'; })}>Use</button>}
+                        </div>
                       )}
                     </td>
                     <td className="cls-cell">
@@ -177,13 +153,12 @@ export default function DataManager({ project: p, update, toast, setView }) {
                           {bandOpts.map((b) => <option key={b} value={b}>{b ? `Set: ${b}` : 'Auto (criteria)'}</option>)}
                         </select>
                       )}
-                      {r.classReported && cls.label && r.classReported !== cls.label && <div><Badge kind="amber" title="Classification stated in the imported source data">source: {r.classReported}</Badge></div>}
                     </td>
                     <td>
-                      <Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} title={r.resultText || ''} />
+                      <Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No Defect Detected'} />
                       <div className="sub2">
-                        <Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="fw" list="remark-options" placeholder="Remarks" title={r.remarks || 'Remarks'} />
-                        <select className="surf" value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)} title="Surface condition"><option value="">Surface…</option>{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select>
+                        <Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="fw" list="remark-options" placeholder="Remarks" />
+                        <select className="surf" value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="">Surface…</option>{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select>
                       </div>
                     </td>
                     <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => setVerified([pt.id], e.target.checked)} title={r.source} /></td>
@@ -196,7 +171,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
           {!vis.length && <div className="empty">No results yet. Interpret the ISONIC files in step 2, add inspection points manually, or import a spreadsheet.</div>}
         </div>
       )}
-      <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Values you type are marked as manual and are never overwritten by later imports. {isFinal && 'Calculated wall loss is shown for checking only - it is copied into the report value only when you press "Use".'}</p>
+      <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Values you type are marked as manual and are never overwritten by later imports. {isFinal && ''}</p>
     </div>
   );
 }
@@ -205,4 +180,22 @@ export function ClassBadge({ label, p }) {
   const b = p.criteria.bands.find((x) => x.label === label);
   if (!b) return <Badge kind={label === 'Restricted' ? 'purple' : 'grey'}>{label}</Badge>;
   return <span className="badge" style={{ background: b.fill, color: b.text, border: '1px solid #0002' }}>{label}</span>;
+}
+
+// Offshore platform decks (user 2026-12-17: pick the location from a list). "Other…" lets the operator type one.
+export const DECKS = ['Helideck', 'Top Deck', 'Upper Deck', 'Main Deck', 'Weather Deck', 'Drilling Deck', 'Wellhead Deck', 'Process Deck', 'Production Deck', 'Utility Deck', 'Mezzanine Deck', 'Middle Deck', 'Lower Deck', 'Cellar Deck', 'Sub-Cellar Deck', 'Sump Deck', 'Spider Deck', 'Sea Deck', 'Boat Landing'];
+const deckKey = (v) => String(v || '').trim().toLowerCase();
+export function DeckSelect({ value, onChange, extra = [] }) {
+  const [typing, setTyping] = useState(false);
+  const known = [...DECKS];
+  for (const x of extra) if (String(x || '').trim() && !known.some((k) => deckKey(k) === deckKey(x))) known.push(String(x).trim());
+  const cur = known.find((k) => deckKey(k) === deckKey(value)) || '';
+  if (typing) return <input autoFocus className="fw" defaultValue="" placeholder="Type the deck" onBlur={(e) => { if (e.target.value.trim()) onChange(e.target.value.trim()); setTyping(false); }} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') setTyping(false); }} />;
+  return (
+    <select className={`fw ${cur ? '' : 'empty-sel'}`} value={cur} onChange={(e) => { if (e.target.value === '__other') setTyping(true); else onChange(e.target.value); }}>
+      <option value="">Choose deck…</option>
+      {known.map((k) => <option key={k} value={k}>{k}</option>)}
+      <option value="__other">Other (type)…</option>
+    </select>
+  );
 }
