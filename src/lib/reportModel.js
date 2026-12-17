@@ -366,14 +366,17 @@ function prStatus(p, ri) {
   if (!p.points.length) remarks.push('No inspection records yet (Pending Verification).');
   else if (!remarks.length) remarks.push('No significant indications were recorded.');
   const kv = (k, v) => [{ text: k, bold: true, color: NAVY }, typeof v === 'string' ? { text: v } : v];
+  // heading + status table kept together so the heading never sits alone at a page foot (bug 2026-12-17)
   return [
-    { t: 'heading', text: 'Remarks and Report Status' },
-    { t: 'subheading', text: 'Inspection status' },
-    { t: 'table', style: 'ledger', widths: [1.4, 3], header: [[{ text: 'Item' }, { text: 'Status' }]], body: [
-      kv('Pipe supports planned / inspected', `${p.points.length} / ${done.length}`),
-      kv('CUPS scan completed', `${done.length} of ${p.points.length}`),
-      kv('Outstanding inspection items', out.length ? out.map(name).join(', ') : 'None'),
-    ], align: 'left', size: 9, fullWidth: true },
+    { t: 'group', blocks: [
+      { t: 'heading', text: 'Remarks and Report Status' },
+      { t: 'subheading', text: 'Inspection status' },
+      { t: 'table', style: 'ledger', widths: [1.4, 3], header: [[{ text: 'Item' }, { text: 'Status' }]], body: [
+        kv('Pipe supports planned / inspected', `${p.points.length} / ${done.length}`),
+        kv('CUPS scan completed', `${done.length} of ${p.points.length}`),
+        kv('Outstanding inspection items', out.length ? out.map(name).join(', ') : 'None'),
+      ], align: 'left', size: 9, fullWidth: true },
+    ] },
     { t: 'subheading', text: 'Remarks' },
     { t: 'bullets', items: remarks },
     { t: 'callout', text: 'The results in this preliminary report are subject to review. CUPS results are screening estimates of wall loss; further examination may be needed to establish the actual remaining wall thickness. The indication bands are project-specific classifications agreed with the client, not acceptance or rejection criteria.', fill: '#FFF8E6', color: '#5B4300' },

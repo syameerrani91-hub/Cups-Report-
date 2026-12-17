@@ -563,7 +563,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         <div className={`iso-drop ${drag ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); load([...e.dataTransfer.files]); }}>
           <div className="iso-drop-icon">〰</div>
           <b>Drop ISONIC .fmp files here</b>
-          <div className="muted small">e.g. <code>L2950.ps1.upstream..fmp</code> · several files at once is fine</div>
+          <div className="muted small">e.g. <code>L2950.ps1.upstream.fmp</code> · several files at once is fine</div>
           <ol className="iso-how">
             <li><b>Open</b> the .fmp files of the job (named line.psN.upstream / downstream)</li>
             <li><b>Click</b> the indication on the B-scan and read the % / thickness</li>
