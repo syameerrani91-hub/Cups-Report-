@@ -424,10 +424,21 @@ function modernCover(b, avail) {
     const RL = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 6, 4, 6] });
     const RV = (t) => ({ text: t || '', fontSize: 8.5, alignment: 'center', margin: [2, 6, 2, 6] });
     const aw = [avail * 0.2, avail * 0.8 / 3, avail * 0.8 / 3, avail * 0.8 / 3];
+    // Cover blocks are placed absolutely, so estimate how tall the wrapped text gets: long client /
+    // platform names must push the blocks apart instead of overlapping (bug 2026-12-17).
+    const lines = (t, w, pt) => Math.max(1, Math.ceil((String(t || '').length * pt * 0.55) / Math.max(20, w - 14)));
+    const rowH = (r) => (r.length === 2 ? lines(r[1], avail * 0.82, 9) : Math.max(lines(r[0], avail * 0.18, 9), lines(r[1], avail * 0.32, 9), lines(r[2], avail * 0.18, 9), lines(r[3], avail * 0.32, 9))) * 11.5 + 16.5;
+    const infoH = f.rows.reduce((t, r) => t + rowH(r), 0);
+    const titleH = 202 + (f.line ? 30 : 0) + (lines(f.technique, avail, 15) - 1) * 18 + (lines(f.scope, avail, 13) - 1) * 16 + (lines(f.platform, avail, 13) - 1) * 16;
+    const need = titleH + 20 + infoH + 22;
+    let titleY = 175, signY = 620; // normal layout
+    if (titleY + need > signY) titleY = Math.max(110, signY - need); // long text: lift the title first
+    if (titleY + need > signY) signY = Math.min(660, titleY + need); // then let the sign-off box slide down
+    const infoY = signY - 22 - infoH;
     const sigBig = (x) => (x.img ? { image: x.img.dataUrl, fit: [120, 60], alignment: 'center', margin: [0, 6, 0, 6] } : { text: ' ', margin: [0, 30, 0, 30] });
     return { stack: [
       { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
-      { absolutePosition: { x: 45, y: 175 }, columns: [{ width: avail, stack: [
+      { absolutePosition: { x: 45, y: titleY }, columns: [{ width: avail, stack: [
         C(f.heading, { fontSize: 26, bold: true, color: '#101828' }),
         C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 22, 0, 0] }),
         C('on', { fontSize: 10, color: '#667085', margin: [0, 18, 0, 0] }),
@@ -438,9 +449,9 @@ function modernCover(b, avail) {
         // PRELIMINARY / FINAL badge removed (user 2026-12-17 "ni buang")
       ] }] },
       // project info sits right above the sign-off box (user 2026-12-17: no big empty gap between them)
-      { absolutePosition: { x: 45, y: 620 - 22 - body.length * 27.5 }, columns: [{ width: avail, table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid }] },
+      { absolutePosition: { x: 45, y: infoY }, columns: [{ width: avail, table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid }] },
       // sign-off box sits low on the page (user 2026-12-17 "align dekat bawah sikit")
-      { absolutePosition: { x: 45, y: 620 }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
+      { absolutePosition: { x: 45, y: signY }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
         [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
         [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
         [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
