@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Thumb, FileButton, Modal, useBlobUrl } from './ui.jsx';
 import { PHOTO_CATEGORIES, SLOT_CATEGORIES, catLabel, uid } from '../lib/model.js';
+import { reportScan } from '../lib/scanDedupe.js';
 import { putBlob, deleteBlob, getBlob } from '../lib/db.js';
 import { arrange, pathOf, byName } from '../lib/photoArrange.js';
 import { sha256, inferPoint, inferCategory, imageSize, drawAnnotations, loadImage, parseIsonicName, DIRECTIONS, dirLabel } from '../lib/images.js';
@@ -200,6 +201,7 @@ function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview
   const [over, setOver] = useState(false);
   const photos = p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (cat === 'scan' ? dirRank(a) - dirRank(b) : 0) || (a.order || 0) - (b.order || 0));
   const rec = p.final[pt.id] || p.prelim[pt.id];
+  const inRep = cat === 'scan' ? reportScan(p, pt.id) : null;
   const required = PHOTO_CATEGORIES.find((c) => c.key === cat).required && !(cat === 'scan' && rec && rec.status !== 'Completed');
   const reorder = (ph, dir) => {
     const i = photos.indexOf(ph), j = i + dir;
@@ -224,6 +226,9 @@ function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview
               <FileButton className="btn tiny" accept="image/*" onFiles={(f) => replace(ph, f)}>Replace</FileButton>
               {cat === 'scan' && <select className="tiny-select" title="Scan direction (from ISONIC file name)" value={ph.direction || ''} onChange={(e) => patch(ph.id, (x) => { x.direction = e.target.value; })}>{DIRECTIONS.map((d) => <option key={d.value} value={d.value}>{d.value ? d.label : 'Direction'}</option>)}</select>}
               {cat === 'scan' && ph.direction && <Badge kind="blue">{dirLabel(ph.direction)}</Badge>}
+              {cat === 'scan' && photos.length > 1 && (inRep && inRep.id === ph.id
+                ? <Badge kind="green" title={ph.inReport ? 'You picked this scan for the report' : 'Picked automatically: highest wall loss, else the first scan'}>In report</Badge>
+                : <button className="btn tiny" title="Only one sample scan is printed per pipe support" onClick={() => photos.forEach((x) => patch(x.id, (y) => { y.inReport = x.id === ph.id; }))}>Use in report</button>)}
               {cat === 'scan' && <button className="btn tiny" onClick={() => setAnnot(ph.id)}>Annotate</button>}
               <button className="btn tiny ghost" onClick={() => assign(ph.id, null, '')}>Unassign</button>
             </div>

@@ -3,6 +3,7 @@ import { Card, Badge, Area, Text, GridEditor, ListEditor, Field } from './ui.jsx
 import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid, createFinalFromPrelim, reportNoOf } from '../lib/model.js';
 import { buildReport } from '../lib/reportModel.js';
 import { refreshScanImages } from './IsonicViewer.jsx';
+import { dedupeScans } from '../lib/scanDedupe.js';
 import { renderPdf } from '../lib/pdfExport.js';
 import { renderDocx } from '../lib/docxExport.js';
 import { exportWorkbook, download } from '../lib/xlsxExport.js';
@@ -21,6 +22,14 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
   const genId = useRef(0);
 
   // redraw scan images saved in the old stacked layout (once per project)
+  // a pipe support showed the same scan twice (re-opened .fmp file): keep one scan per direction
+  useEffect(() => {
+    const extra = dedupeScans(structuredClone(p));
+    if (!extra.length) return;
+    update((d) => { dedupeScans(d); });
+    extra.forEach((b) => deleteBlob(b).catch(() => {}));
+    toast(`${extra.length} duplicate CUPS scan image(s) removed`);
+  }, [p.id]); // eslint-disable-line
   useEffect(() => { refreshScanImages(p, update).then((n) => { if (n) toast(`${n} CUPS scan image(s) redrawn in the new B-scan | A-scan layout`); }).catch(() => {}); }, [p.id]); // eslint-disable-line
   const key = JSON.stringify([type, p.updatedAt]);
   useEffect(() => { setStale(true); if (!auto) return undefined; const t = setTimeout(() => refresh(), 1200); return () => clearTimeout(t); }, [key, auto, zoom]); // eslint-disable-line

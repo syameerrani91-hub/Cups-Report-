@@ -5,6 +5,7 @@ import { dirLabel, sha256, imageSize } from '../lib/images.js';
 import { putBlob, getBlob, deleteBlob } from '../lib/db.js';
 import { uid, addPoint, STATUSES } from '../lib/model.js';
 import { applyIsonicToPoint } from '../lib/isonicResults.js';
+import { dropOldScans } from '../lib/scanDedupe.js';
 import { normLine, normPoint } from '../lib/calc.js';
 
 // ---- colour maps: t in 0..1 -> [r,g,b] ----
@@ -566,15 +567,21 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         const pt = d.points.find((y) => y.id === pid);
         // Pipe size goes to the pipe support; a verified row keeps its own value.
         if (pt && interp.pipeSize && (!String(pt.pipeSize || '').trim() || !d.prelim[pid]?.verified)) pt.pipeSize = interp.pipeSize;
-        if (old) d.photos = d.photos.filter((x) => x.id !== old.id);
+        // one scan per pipe support and direction: the earlier picture (also one kept from a removed and re-opened file) is replaced
+        const cur = (d.isonic || []).find((y) => y.id === e.id);
+        if (cur?.scanPhotoId) d.photos = d.photos.filter((x) => x.id !== cur.scanPhotoId);
+        if (photo) dropped.push(...dropOldScans(d, pid, photo.direction, null));
         if (photo) d.photos.push({ ...photo, pointId: pid });
         const x = d.isonic.find((y) => y.id === e.id);
         Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp, snapLayout: SNAPSHOT_LAYOUT });
         return applyIsonicToPoint(d, pid, { latest: true }); // newest edit wins in the Results Table
       };
+      let dropped = [];
       const res = mutate(structuredClone(project)); // same change on a copy, to report what happened
+      dropped = [];
       update(mutate);
       if (old) deleteBlob(old.blobId).catch(() => {});
+      setTimeout(() => dropped.forEach((b) => deleteBlob(b).catch(() => {})), 0);
       if (newPt) setForm((f) => ({ ...f, pointId: newPt.id }));
       const name = existing ? `${existing.lineNo} / ${existing.point}` : `${rec.line} / ${rec.ps || 'PS-1'}`;
       if (existing && project.prelim[existing.id]?.verified) toast(`Saved. ${name} is verified, so the results table was not changed`);

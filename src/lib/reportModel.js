@@ -5,6 +5,7 @@ import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, isNDD, 
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
 import { accent as accentOf, tint, readable } from './color.js';
+import { reportScan } from './scanDedupe.js';
 
 const RED = '#FF0000';
 const HEAD_FILL = '#D9D9D9';
@@ -201,7 +202,8 @@ export async function buildReport(p, type) {
 
       // ISONIC scans: Upstream first, then Downstream, then any others;
       // two scans share a page so each support's pair sits together.
-      const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
+      const one = reportScan(p, pt.id); // ONE sample scan per pipe support (user 2026-12-17)
+      const scans = one ? [one] : [];
       const needScan = rec.status === 'Completed';
       if (scans.length || needScan) {
         const scanTitle = (s) => {
@@ -273,7 +275,7 @@ function appendices(p, tx, R) {
   const scans = [];
   p.points.forEach((pt, i) => {
     const r = p.final[pt.id]; const k = classify2(p, r); const t = tone(p, k); const wl = parsePercent(r?.wallLoss);
-    const ph = p.photos.filter((x) => x.pointId === pt.id && x.category === 'scan');
+    const ph = [reportScan(p, pt.id)].filter(Boolean);
     const ids = ph.length ? ph.map((x) => (x.caption && x.caption !== 'CUPS Scan Image' ? x.caption : `${pt.lineNo} (${compactPS(pt.point)})`) + (x.direction ? ` - ${x.direction}` : '')).join('\n') : '';
     scans.push([{ text: String(i + 1).padStart(2, '0'), color: '#98A2B3' }, ids ? { text: ids } : k.key === 'restricted' || k.key === 'notinsp' ? { text: 'No scan (not fully scanned)', color: '#475467' } : pend(), { text: wl === null ? '-' : `${wl}%`, bold: true, color: t.fg }, k.key === 'pending' ? pend() : { text: t.label, pill: t }]);
   });
@@ -421,7 +423,8 @@ async function modernSheet(p, pt, rec, i, n, heading) {
   const close = acc[0] || bot[0];
   const items = [await slot('general', gen[0]), { ...(await slot('access', close)), caption: close && close.caption && close.caption !== catLabel(close.category) ? close.caption : 'Close View' }];
   // only these two are printed in the Modern sheet (user request); other photos stay in the project for Classic
-  const scans = photos('scan').sort((a, b) => dirRank(a) - dirRank(b) || (a.order || 0) - (b.order || 0));
+  const one = reportScan(p, pt.id); // ONE sample scan per pipe support (user 2026-12-17)
+  const scans = one ? [one] : [];
   if (scans.length || rec.status === 'Completed') {
     const its = [];
     for (const sc of scans) its.push({ title: sc.caption && sc.caption !== 'CUPS Scan Image' ? sc.caption : `${pt.lineNo} (${compactPS(pt.point)})`, direction: sc.direction || '', img: await reportImage(sc, 1600) });
