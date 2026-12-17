@@ -300,7 +300,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       if (patch.wallLossMm === undefined) f.wallLossMm = nom > 0 && t2 !== null ? (nom - t2).toFixed(2) : f.wallLossMm || '';
       if (labelAuto.current && f.status === 'Completed') {
         const w = num(f.wallLoss);
-        setLabel(w === null ? '' : w <= 0 ? 'No Wall Loss Noted' : `${w.toFixed(2)}% Wall Loss Noted`);
+        setLabel(w === null ? '' : w <= 0 ? 'No Wall Loss' : `${w.toFixed(2)}% Wall Loss`);
       }
       return f;
     });
@@ -332,7 +332,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (it) {
       setFull(it.fullScale || 100); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal); setNormDac(!!it.normDac); setRange(it.range || '');
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
-      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss Noted$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss( Noted)?$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
       setFull(100); // fixed 100% FSH like ISONIC (user choice 2026-12-16)
       setNormDac(false); setRange(''); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
@@ -661,7 +661,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                     </div>
                   )}
                   <label className="field"><span className="field-label">{project ? 'Result / label on picture' : 'Label (typed by operator)'}</span>
-                    <input value={label} onChange={(e) => { labelAuto.current = !e.target.value.trim(); setLabel(e.target.value); }} placeholder={form.status === 'Completed' ? 'e.g. 31% Wall Loss Noted' : 'e.g. Restricted scan area'} disabled={!mark && (!project || form.status === 'Completed')} />
+                    <input value={label} onChange={(e) => { labelAuto.current = !e.target.value.trim(); setLabel(e.target.value); }} placeholder={form.status === 'Completed' ? 'e.g. 31% Wall Loss' : 'e.g. Restricted scan area'} disabled={!mark && (!project || form.status === 'Completed')} />
                   </label>
                   {!mark && form.status === 'Completed' && <div className="muted tiny-t" style={{ marginTop: 4 }}>Mark the indication first.</div>}
                   {preview && <img className="iso-preview" src={preview} alt="Report image preview" />}
