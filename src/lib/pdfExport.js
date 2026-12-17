@@ -420,7 +420,8 @@ function modernCover(b, avail) {
         { text: titleTwo, fontSize: 38, bold: true, color: '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
         { text: b.modernSub, fontSize: 12, color: '#475467', margin: [22, 14, 0, 0] },
         // report information block, three layouts (user 2026-12-17: darker background, "not project details")
-        { text: 'REPORT INFORMATION', fontSize: 7.5, bold: true, color: '#3D8BFF', characterSpacing: 1.6, margin: [22, 30, 0, 8] },
+        // no heading above the block (user 2026-12-17 "takyah tulis report information")
+        { text: '', margin: [0, 28, 0, 0] },
         coverDetails(b.coverDetails || 'grid', det, avail),
       ] }] },
       { absolutePosition: { x: 45, y: 520 }, columns: [{ width: avail, stack: [
