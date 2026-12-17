@@ -44,7 +44,7 @@ export function buildDocDefinition(model) {
     pageMargins: margins,
     info: { title: `${model.headerTitle} ${model.reportNo || ''}`.trim(), subject: 'CUPS Inspection Report', creator: 'CUPS Inspection Report Studio' },
     defaultStyle: { font: 'Roboto', fontSize: 10, color: '#000' },
-    background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: coverBackground(model.sections[0].blocks[0].coverStyle, size) } : null),
+    background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: coverBackground(model.sections[0].blocks[0].coverStyle, size, model.sections[0].blocks[0].coverTint) } : null),
     watermark: model.draft ? { text: 'DRAFT', color: '#C00000', opacity: 0.07, bold: true } : undefined,
     header: (page, count, size) => {
       if (hasCover && page === 1) return null;
@@ -422,7 +422,7 @@ function modernCover(b, avail) {
         // report information block, three layouts (user 2026-12-17: darker background, "not project details")
         // no heading above the block (user 2026-12-17 "takyah tulis report information")
         { text: '', margin: [0, 28, 0, 0] },
-        coverDetails(b.coverDetails || 'grid', det, avail),
+        coverDetails(b.coverDetails || 'grid', det, avail, COVER_TINTS[b.coverTint] ? '#FFFFFF' : null),
       ] }] },
       { absolutePosition: { x: 45, y: 520 }, columns: [{ width: avail, stack: [
         { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
@@ -481,27 +481,28 @@ function modernCover(b, avail) {
 
 
 // Cover "report information" block for the white cover: slate rows, navy panel, or a card grid.
-function coverDetails(style, det, avail) {
+function coverDetails(style, det, avail, card) {
   const Z = { paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
   if (style === 'grid') {
     const [rep, ...rest] = det;
     const cell = ([k, v], big) => ({ stack: [
       { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#5B6B82', characterSpacing: 0.9 },
       { text: v || '-', fontSize: big ? 15 : 10.5, bold: true, color: '#0E2140', margin: [0, 3, 0, 0] },
-    ], fillColor: '#E3E9F2', margin: [16, 9, 10, 9] });
+    ], fillColor: card || '#E3E9F2', margin: [16, 9, 10, 9] });
     const rows = [[{ ...cell(rep, true), colSpan: 2 }, {}]];
-    for (let i = 0; i < rest.length; i += 2) rows.push([cell(rest[i]), rest[i + 1] ? cell(rest[i + 1]) : { text: '', fillColor: '#E3E9F2' }]);
-    return { table: { widths: [avail / 2 - 3, avail / 2 - 3], body: rows }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === rows.length ? 0 : 1.5), vLineWidth: (i) => (i === 0 ? 6 : i === 1 ? 1.5 : 0), vLineColor: (i) => (i === 0 ? '#0E2140' : '#FFFFFF'), hLineColor: () => '#FFFFFF' } };
+    for (let i = 0; i < rest.length; i += 2) rows.push([cell(rest[i]), rest[i + 1] ? cell(rest[i + 1]) : { text: '', fillColor: card || '#E3E9F2' }]);
+    return { table: { widths: [avail / 2 - 3, avail / 2 - 3], body: rows }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === rows.length ? 0 : 1.5), vLineWidth: (i) => (i === 0 ? 6 : i === 1 ? 1.5 : 0), vLineColor: (i) => (i === 0 ? '#0E2140' : card ? '#D9E2EE' : '#FFFFFF'), hLineColor: () => (card ? '#D9E2EE' : '#FFFFFF') } };
   }
   const navy = style === 'navy';
   return { table: { widths: [140, avail - 146], body: det.map(([k, v]) => [
     { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: navy ? '#8FB4E8' : '#5B6B82', characterSpacing: 0.9, margin: [16, 8, 4, 6] },
     { text: v || '-', fontSize: 10.5, bold: true, color: navy ? '#FFFFFF' : '#0E2140', margin: [4, 6, 10, 6] },
-  ]) }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === det.length ? 0 : 0.8), hLineColor: () => (navy ? '#1F3A63' : '#FFFFFF'), vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => (navy ? '#3D8BFF' : '#0E2140'), fillColor: () => (navy ? '#0E2140' : '#E3E9F2') } };
+  ]) }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === det.length ? 0 : 0.8), hLineColor: () => (navy ? '#1F3A63' : '#FFFFFF'), vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => (navy ? '#3D8BFF' : '#0E2140'), fillColor: () => (navy ? '#0E2140' : card || '#E3E9F2') } };
 }
 
 // Cover backgrounds, one per cover style (user picks in Report & Export).
-function coverBackground(style, size) {
+const COVER_TINTS = { white: null, ice: '#EEF3F9', sky: '#E3EDFB', steel: '#D9E2EE' }; // title-area colour on the white cover (user 2026-12-17)
+function coverBackground(style, size, tint) {
   const W = size.width, H = size.height;
   const foot = { type: 'rect', x: 0, y: H - 40, w: W, h: 40, color: '#0E2140' };
   if (style === 'split') return [
@@ -514,6 +515,7 @@ function coverBackground(style, size) {
     { type: 'rect', x: 233, y: H - 40, w: W - 233, h: 40, color: '#F3F5F9' },
   ];
   if (style === 'white') return [
+    ...(COVER_TINTS[tint] ? [{ type: 'rect', x: 0, y: 118, w: W, h: 500 - 118, color: COVER_TINTS[tint] }] : []),
     // wavefront arcs removed (user 2026-12-17 "logo bulat ni xpayah")
     { type: 'line', x1: 45, y1: 118, x2: W - 45, y2: 118, lineWidth: 0.6, lineColor: '#D0D5DD' },
     { type: 'rect', x: 45, y: 182, w: 6, h: 118, color: '#0E2140' },
