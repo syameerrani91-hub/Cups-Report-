@@ -92,22 +92,20 @@ export default function DataManager({ project: p, update, toast, setView }) {
           <datalist id="remark-options">
             {[...new Set([...REMARK_OPTIONS, ...Object.values(p.prelim || {}), ...Object.values(p.final || {})].map((x) => (typeof x === 'string' ? x : x && x.remarks) || '').map((x) => x.trim()).filter(Boolean))].map((x) => <option key={x} value={x} />)}
           </datalist>
-          <table className="tbl data fit">
+          <table className="tbl data fit flat">
             <colgroup>
-              <col style={{ width: 28 }} /><col style={{ width: 40 }} /><col className="c-pipe" /><col style={{ width: 160 }} />
-              <col style={{ width: 104 }} /><col style={{ width: 84 }} /><col style={{ width: 140 }} /><col className="c-result" />
-              <col style={{ width: 66 }} /><col style={{ width: 30 }} />
+              <col style={{ width: 26 }} /><col style={{ width: 34 }} /><col className="c-line" /><col style={{ width: 50 }} /><col style={{ width: 50 }} />
+              <col style={{ width: 124 }} /><col style={{ width: 64 }} /><col style={{ width: 72 }} /><col style={{ width: 54 }} /><col style={{ width: 106 }} />
+              <col className="c-text" /><col className="c-text" /><col style={{ width: 104 }} /><col style={{ width: 62 }} /><col style={{ width: 24 }} />
             </colgroup>
             <thead>
               <tr>
                 <th><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th>
-                <th>No.</th>
-                <th>Line No.<small>PS · Size</small></th>
-                <th>Location</th>
-                <th>Nominal<small>Remaining · mm</small></th>
-                <th>WL (%)</th>
-                <th>Classification</th>
-                <th>Result<small>Remarks · Surface</small></th>
+                <th>No.</th><th>Line No.</th><th className="center">PS</th><th className="center">Size</th><th>Location</th>
+                <th className="center">Nominal<span className="unit">(mm)</span></th>
+                <th className="center">Remaining<span className="unit">(mm)</span></th>
+                <th className="center" title="Wall loss">WL<span className="unit">(%)</span></th>
+                <th>Classification</th><th>Result</th><th>Remarks</th><th>Surface</th>
                 <th className="center">Verified</th><th />
               </tr>
             </thead>
@@ -127,40 +125,19 @@ export default function DataManager({ project: p, update, toast, setView }) {
                     <td className="nowrap"><div className="no-cell">{i + 1}
                       <div className="mv"><button className="btn tiny ghost mv-b" title="Move up" aria-label="Move up" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost mv-b" title="Move down" aria-label="Move down" onClick={() => move(i, 1)}>▼</button></div></div>
                     </td>
-                    <td>
-                      <Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={`fw strong ${pt.lineNo ? '' : 'req'}`} placeholder="Line no." />
-                      <div className="sub2"><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={`ps ${pt.point ? '' : 'req'}`} placeholder="PS" /><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="fw" placeholder="Size" /></div>
-                      {restricted && <div className="st-note">{r.status}</div>}
-                    </td>
+                    <td><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={`fw strong ${pt.lineNo ? '' : 'req'}`} placeholder="Line no." title={pt.lineNo || ''} /></td>
+                    <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={`fw num ${pt.point ? '' : 'req'}`} placeholder="PS" /></td>
+                    <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="fw num" placeholder="—" /></td>
                     <td><DeckSelect value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} extra={p.points.map((x) => x.deck)} /></td>
+                    <td><Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={`fw num ${!r.nominalWT && !restricted ? 'req' : ''}`} placeholder="—" /></td>
+                    <td><Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className="fw num" placeholder="—" /></td>
                     <td>
-                      <Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={`fw ${!r.nominalWT && !restricted ? 'req' : ''}`} placeholder="Nominal" />
-                      <Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className="fw sub" placeholder="Remaining" />
+                      <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className={`fw num strong ${calcMismatch ? 'warn-in' : ''}`} placeholder="—" title={calc.value !== null ? `Worked out from nominal / remaining: ${calc.value.toFixed(1)}%${calcMismatch ? ' - differs from the value entered' : ''}` : ''} />
                     </td>
-                    <td>
-                      <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="fw strong" placeholder="%" />
-                      {calc.value !== null && (calcMismatch || (wl === null && calc.value > 0)) && (
-                        <div className="calc-l" title="Worked out from nominal and remaining thickness - for checking only">
-                          <span className={calcMismatch ? 'err-text' : 'muted'}>calc {calc.value.toFixed(1)}%</span>
-                          {!calc.error && wl === null && <button className="btn tiny" title="Copy into Wall Loss - you remain responsible for verifying it" onClick={() => update((d) => { const v = String(+calc.value.toFixed(1)); for (const st of [d.final, d.prelim]) { const x = st[pt.id]; if (!x) continue; x.wallLoss = v; if (!x.manual.includes('wallLoss')) x.manual.push('wallLoss'); } d.final[pt.id].wallLossSource = 'calculated (accepted by user)'; })}>Use</button>}
-                        </div>
-                      )}
-                    </td>
-                    <td className="cls-cell">
-                      {cls.label ? <ClassBadge label={cls.label} p={p} /> : wl !== null ? <Badge kind="red" title={cls.reason || crit?.reason}>{PENDING}</Badge> : <span className="muted">—</span>}
-                      {!restricted && wl !== null && (
-                        <select className="override fw" value={r.classOverride} title="Manual classification override (flagged in QC if it differs from criteria)" onChange={(e) => setRec(pt.id, 'classOverride', e.target.value)}>
-                          {bandOpts.map((b) => <option key={b} value={b}>{b ? `Set: ${b}` : 'Auto (criteria)'}</option>)}
-                        </select>
-                      )}
-                    </td>
-                    <td>
-                      <Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No Defect Detected'} />
-                      <div className="sub2">
-                        <Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="fw" list="remark-options" placeholder="Remarks" />
-                        <select className="surf" value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="">Surface…</option>{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select>
-                      </div>
-                    </td>
+                    <td><ClassPick r={r} cls={cls} wl={wl} crit={crit} p={p} onChange={(v) => setRec(pt.id, 'classOverride', v)} /></td>
+                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'Restricted scan area' : '—'} title={r.resultText || ''} /></td>
+                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="fw" list="remark-options" placeholder="—" title={r.remarks || ''} /></td>
+                    <td><select className="fw" value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="">—</option>{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
                     <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => setVerified([pt.id], e.target.checked)} title={r.source} /></td>
                     <td><button className="btn tiny ghost danger del-x" title="Delete this row" aria-label="Delete row" onClick={() => del(pt)}>✕</button></td>
                   </tr>
@@ -173,6 +150,23 @@ export default function DataManager({ project: p, update, toast, setView }) {
       )}
       <p className="muted small">Fields outlined in red are required for the report. Unverified rows (imported, not yet checked) have a yellow edge. Values you type are marked as manual and are never overwritten by later imports. {isFinal && ''}</p>
     </div>
+  );
+}
+
+// Classification in one control: shows the class (coloured like its band) and lets the operator
+// override it. "Auto" = from the acceptance criteria.
+function ClassPick({ r, cls, wl, crit, p, onChange }) {
+  if (r.status !== 'Completed') return <ClassBadge label={cls.label} p={p} />;
+  if (wl === null && !r.classOverride) return <span className="muted">—</span>;
+  const auto = crit && !crit.ambiguous ? crit.label : '';
+  const b = p.criteria.bands.find((x) => x.label === cls.label);
+  const style = b ? { background: b.fill, color: b.text, borderColor: '#0002' } : { background: 'var(--red-bg)', color: 'var(--red)', borderColor: '#c6282844' };
+  return (
+    <select className="fw cls-pick" style={style} value={r.classOverride || ''} onChange={(e) => onChange(e.target.value)}
+      title={r.classOverride ? 'Set by hand (flagged in QC if it differs from the criteria)' : cls.reason || crit?.reason || 'From the acceptance criteria'}>
+      <option value="">{auto || PENDING}</option>
+      {p.criteria.bands.map((x) => <option key={x.label} value={x.label}>{x.label}{x.label === auto ? '' : ' (set)'}</option>)}
+    </select>
   );
 }
 

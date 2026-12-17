@@ -141,13 +141,13 @@ function table(b, avail) {
   const widths = b.widths.map((x) => (x / sum) * total - 6.75);
   const size = b.size || 9;
   if (b.style === 'ledger') {
-    // clean ledger: light header with a navy rule, hairline row dividers, no vertical lines
+    // clean ledger: light header with a navy rule, hairline row dividers, column lines (user 2026-12-17)
     const header = (b.header || []).map((r) => r.map((c) => ({ ...cellNode({ ...c, text: String(c.text || '').toUpperCase(), bold: true, color: '#475467', size: 6.8 }, size, c.align || 'left'), fillColor: '#F5F7FA', characterSpacing: 0.3, margin: [1, 3, 1, 3] })));
     const body = (b.body || []).map((r) => r.map((c) => cellNode(c, size, b.align || 'left')));
     const hr = header.length;
     return {
       table: { widths, headerRows: hr, dontBreakRows: true, keepWithHeaderRows: 1, body: [...header, ...body] },
-      layout: { hLineWidth: (i, node) => (i === 0 ? 0 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0, paddingTop: () => (b.tight ? 2.2 : 3.5), paddingBottom: () => (b.tight ? 1.8 : 3), paddingLeft: () => 4.5, paddingRight: () => 4.5 },
+      layout: { hLineWidth: (i, node) => (i === 0 ? 0.5 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === 0 ? '#D9DEE6' : i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0.5, vLineColor: () => '#D9DEE6', paddingTop: () => (b.tight ? 2.2 : 3.5), paddingBottom: () => (b.tight ? 1.8 : 3), paddingLeft: () => 4.5, paddingRight: () => 4.5 },
     };
   }
   const navyHead = (c) => (MOD && (!c.fill || c.fill === '#D9D9D9') ? { ...c, fill: NAVY, color: '#FFFFFF', bold: true } : c);

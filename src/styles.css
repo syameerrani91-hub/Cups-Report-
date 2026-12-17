@@ -579,3 +579,20 @@ select.tok-ins { width: auto; font-size: 11.5px !important; padding: 2px 6px !im
 .tbl.data.fit .sub2 .ps { width: 64px; flex-shrink: 0; }
 .tbl.data.fit .st-note { margin-top: 4px; font-size: 11px; font-weight: 600; color: #6b46c1; }
 select.empty-sel { color: var(--grey-3); }
+/* flat Results Table: one value per column (user 2026-12-17) */
+.tbl.data.fit.flat { min-width: 1000px; }
+.tbl.data.fit.flat td { vertical-align: middle; padding: 6px 3px; }
+.tbl.data.fit.flat th { vertical-align: middle; padding: 8px 3px; }
+.tbl.data.fit.flat th.center { text-align: center; }
+.tbl.data.fit.flat .unit { display: block; font-weight: 500; text-transform: none; color: var(--grey-3); font-size: 10.5px; text-align: center; letter-spacing: 0; }
+.tbl.data.fit.flat .c-line { width: 15%; } .tbl.data.fit.flat .c-text { width: 13%; }
+.tbl.data.fit.flat input.num { text-align: center; padding-left: 3px; padding-right: 3px; }
+.tbl.data.fit.flat input, .tbl.data.fit.flat select { padding-left: 6px; padding-right: 4px; }
+.tbl.data.fit.flat td.stk-2, .tbl.data.fit.flat td.nowrap { vertical-align: middle; padding-top: 6px; }
+select.cls-pick { font-weight: 700; font-size: 12px !important; border-radius: 999px; padding: 4px 6px !important; }
+input.warn-in { border-color: var(--red); }
+.tbl.data.fit.flat .calc-l { font-size: 10.5px; margin-top: 2px; min-height: 0; justify-content: center; }
+.tbl.data.fit.flat select { font-size: 12.5px; padding-right: 2px; }
+.tbl.data.fit.flat .c-line { width: 16%; } .tbl.data.fit.flat .c-text { width: 14%; }
+.tbl.data.fit.flat .c-line { width: 13%; } .tbl.data.fit.flat .c-text { width: auto; }
+.tbl.data.fit.flat td { overflow: hidden; }
