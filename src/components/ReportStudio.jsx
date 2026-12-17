@@ -127,18 +127,7 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
                 <button key={k} className={`btn small ${(p.options.template || 'modern') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.template = k; })}>{l}</button>
               ))}
             </div>
-            {(p.options.template || 'modern') === 'modern' && <div className="seg" style={{ marginTop: 8 }}><span className="small muted" style={{ marginRight: 6 }}>Cover</span>
-              {[['white', 'White'], ['minimal', 'Navy panel'], ['hero', 'Navy hero'], ['split', 'Split']].map(([k, l]) => (
-                <button key={k} className={`btn small ${(p.options.coverStyle || 'white') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverStyle = k; })}>{l}</button>
-              ))}</div>}
-            {(p.options.template || 'modern') === 'modern' && (p.options.coverStyle || 'white') === 'white' && <div className="seg" style={{ marginTop: 8 }}><span className="small muted" style={{ marginRight: 6 }}>Report info</span>
-              {[['rows', 'Rows'], ['grid', 'Card grid'], ['slate', 'Slate rows'], ['navy', 'Navy box']].map(([k, l]) => (
-                <button key={k} className={`btn small ${(p.options.coverDetails || 'rows') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverDetails = k; })}>{l}</button>
-              ))}</div>}
-            {(p.options.template || 'modern') === 'modern' && (p.options.coverStyle || 'white') === 'white' && <div className="seg" style={{ marginTop: 8 }}><span className="small muted" style={{ marginRight: 6 }}>Background</span>
-              {[['navy', 'Navy'], ['sky', 'Sky'], ['ice', 'Ice'], ['steel', 'Steel'], ['white', 'Plain']].map(([k, l]) => (
-                <button key={k} className={`btn small ${(p.options.coverTint || 'navy') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverTint = k; })}>{l}</button>
-              ))}</div>}
+            {/* cover style choices removed - one fixed formal cover (user 2026-12-17) */}
             <p className="muted small">Modern adds a results dashboard, a plain-language legend and one summary sheet per pipe support. Classic matches the original layout.</p>
           </Card>
           <Card title="Sections">

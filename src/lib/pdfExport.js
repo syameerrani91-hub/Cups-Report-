@@ -408,6 +408,42 @@ function modernCover(b, avail) {
       ] }] },
     ] };
   }
+  if (b.coverStyle === 'formal') {
+    // Formal centred cover (user 2026-12-17 reference layout): logos, centred title block,
+    // status badge, 4-column info table, approval table. Plain white page.
+    const f = b.formal;
+    const lg = (l, name, ph, al) => (l ? { width: 200, image: l.dataUrl, fit: [150, 46], alignment: al } : { width: 200, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 11, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 14, 0, 0] });
+    const C = (t, o = {}) => ({ text: t, alignment: 'center', ...o });
+    const L = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 5, 4, 5] });
+    const V = (t) => ({ text: t || '-', fontSize: 8.5, color: '#1D2939', margin: [6, 5, 4, 5] });
+    const body = f.rows.map((r) => (r.length === 2 ? [L(r[0]), { ...V(r[1]), colSpan: 3 }, {}, {}] : [L(r[0]), V(r[1]), L(r[2]), V(r[3])]));
+    const grid = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#98A2B3', vLineColor: () => '#98A2B3', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+    const H = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#FFFFFF', fillColor: '#0B3A6E', alignment: 'center', margin: [0, 6, 0, 6] });
+    const RL = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 6, 4, 6] });
+    const RV = (t) => ({ text: t || '', fontSize: 8.5, alignment: 'center', margin: [2, 6, 2, 6] });
+    const aw = [avail * 0.2, avail * 0.8 / 3, avail * 0.8 / 3, avail * 0.8 / 3];
+    return { stack: [
+      { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
+      { absolutePosition: { x: 45, y: 150 }, columns: [{ width: avail, stack: [
+        C(f.heading, { fontSize: 22, bold: true, color: '#101828' }),
+        { canvas: [{ type: 'rect', x: avail / 2 - 95, y: 0, w: 190, h: 2.5, color: '#0B3A6E' }], margin: [0, 16, 0, 0] },
+        C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 18, 0, 0] }),
+        C('on', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
+        C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
+        C('at', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
+        C(f.platform, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
+        ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 12, 0, 0] })] : []),
+        { columns: [{ width: '*', text: '' }, { width: 'auto', table: { body: [[{ text: f.kind, bold: true, fontSize: 12, color: '#FFFFFF', fillColor: '#101828', characterSpacing: 3, margin: [20, 8, 18, 8] }]] }, layout: 'noBorders' }, { width: '*', text: '' }], margin: [0, 18, 0, 0] },
+        { table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid, margin: [0, 60, 0, 0] },
+        { table: { widths: aw.map((w) => w - 1.2), body: [
+          [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
+          [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
+          [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
+          [{ ...RL('Sign'), margin: [6, 16, 4, 16] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+        ] }, layout: grid, margin: [0, 44, 0, 0] },
+      ] }] },
+    ] };
+  }
   if (b.coverStyle === 'white') {
     // White (user 2026-12-17 "warna ni dah cantik"): white page with ultrasonic wavefront arcs,
     // navy title; project details stacked vertically in one table (report no. first, no contractor)
@@ -513,6 +549,7 @@ function coverDetails(style, det, avail, card, bar) {
 const COVER_TINTS = { white: null, ice: '#EEF3F9', sky: '#E3EDFB', steel: '#D9E2EE', navy: '#0E2140' }; // title-area colour on the white cover (user 2026-12-17)
 function coverBackground(style, size, tint) {
   const W = size.width, H = size.height;
+  if (style === 'formal') return [];
   const foot = { type: 'rect', x: 0, y: H - 40, w: W, h: 40, color: '#0E2140' };
   if (style === 'split') return [
     { type: 'rect', x: 0, y: 0, w: 228, h: H, color: '#0E2140' },

@@ -57,9 +57,23 @@ export async function buildReport(p, type) {
         signers,
         modernTitle: isFR ? 'Final Inspection Report' : 'Preliminary Inspection Report',
         clientLogo: logos.client, contractorLogo: logos.contractor, clientName: p.info.clientName || '', contractorName: p.info.contractor || '', draft: qc.errors > 0 || (isFR && !approvalValid(p)),
-        coverDetails: p.options?.coverDetails || 'rows',
-        coverTint: p.options?.coverTint || 'navy',
-        coverStyle: p.options?.coverStyle || 'white', // white page + vertical details (user 2026-12-17)
+        // one fixed formal cover, no choices (user 2026-12-17 "cover aku nak macam ni, aku tak nak pilih")
+        coverStyle: 'formal',
+        formal: {
+          kind: isFR ? 'FINAL' : 'PRELIMINARY',
+          heading: `${(p.info.technique || '').match(/\(([^)]+)\)/)?.[1] || 'CUPS'} ${isFR ? 'FINAL' : 'PRELIMINARY'} REPORT`,
+          technique: `${String(p.info.technique || 'Corrosion Under Pipe Support (CUPS)').toUpperCase()} INSPECTION`,
+          scope: String(p.info.scopeTitle || PENDING).toUpperCase(),
+          platform: String(p.info.platform || PENDING).toUpperCase(),
+          client: p.info.clientName || PENDING,
+          line: [p.info.startDate && p.info.endDate ? `${longDate(p.info.startDate)} – ${longDate(p.info.endDate)}` : '', p.points.length ? `${p.points.length} pipe support${p.points.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  '),
+          rows: [
+            ['Client', p.info.clientName || PENDING, 'Report No.', ri.reportNo || PENDING],
+            ['Platform / Asset', p.info.platform || PENDING, 'Revision', ri.revision || '-'],
+            ['Location', p.info.location || PENDING, 'Inspection Date', p.info.startDate && p.info.endDate ? `${longDate(p.info.startDate)} – ${longDate(p.info.endDate)}` : PENDING],
+            ['Inspection scope', p.info.scopeTitle ? `${p.info.technique || 'CUPS'} on ${String(p.info.scopeTitle).toLowerCase()}` : PENDING],
+          ],
+        },
         modernSub: `${p.info.technique || 'CUPS'} on ${String(p.info.scopeTitle || 'selected pipe supports').toLowerCase()}`,
         info: [
           ['Client', p.info.clientName || PENDING], ['Platform / Asset', p.info.platform || PENDING],
