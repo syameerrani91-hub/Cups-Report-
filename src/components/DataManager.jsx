@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Card, Badge, Text } from './ui.jsx';
-import { addPoint, recordClass, STATUSES, SURFACES, REMARK_OPTIONS, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
+import { addPoint, recordClass, isNDD, NDD, STATUSES, SURFACES, REMARK_OPTIONS, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
 import { calcWallLoss, classify, parsePercent, PENDING } from '../lib/calc.js';
 import { exportWorkbook, download } from '../lib/xlsxExport.js';
 
@@ -130,9 +130,9 @@ export default function DataManager({ project: p, update, toast, setView }) {
                     <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="fw num" placeholder="—" /></td>
                     <td><DeckSelect value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} extra={p.points.map((x) => x.deck)} /></td>
                     <td><Text value={r.nominalWT} onChange={(v) => setRec(pt.id, 'nominalWT', v)} className={`fw num ${!r.nominalWT && !restricted ? 'req' : ''}`} placeholder="—" /></td>
-                    <td><Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className="fw num" placeholder="—" /></td>
+                    <td><Text value={r.remainingWT} onChange={(v) => setRec(pt.id, 'remainingWT', v)} className="fw num" placeholder={isNDD(r) ? 'N/A' : '—'} /></td>
                     <td>
-                      <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className={`fw num strong ${calcMismatch ? 'warn-in' : ''}`} placeholder="—" title={calc.value !== null ? `Worked out from nominal / remaining: ${calc.value.toFixed(1)}%${calcMismatch ? ' - differs from the value entered' : ''}` : ''} />
+                      <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className={`fw num strong ${calcMismatch ? 'warn-in' : ''}`} placeholder={isNDD(r) ? 'N/A' : '—'} title={calc.value !== null ? `Worked out from nominal / remaining: ${calc.value.toFixed(1)}%${calcMismatch ? ' - differs from the value entered' : ''}` : ''} />
                     </td>
                     <td><ClassPick r={r} cls={cls} wl={wl} crit={crit} p={p} onChange={(v) => setRec(pt.id, 'classOverride', v)} /></td>
                     <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'Restricted scan area' : '—'} title={r.resultText || ''} /></td>
@@ -157,14 +157,16 @@ export default function DataManager({ project: p, update, toast, setView }) {
 // override it. "Auto" = from the acceptance criteria.
 function ClassPick({ r, cls, wl, crit, p, onChange }) {
   if (r.status !== 'Completed') return <ClassBadge label={cls.label} p={p} />;
-  if (wl === null && !r.classOverride) return <span className="muted">—</span>;
+  if (wl === null && !r.classOverride && !isNDD(r)) return <span className="muted">—</span>;
+  const ndd = isNDD(r);
   const auto = crit && !crit.ambiguous ? crit.label : '';
   const b = p.criteria.bands.find((x) => x.label === cls.label);
-  const style = b ? { background: b.fill, color: b.text, borderColor: '#0002' } : { background: 'var(--red-bg)', color: 'var(--red)', borderColor: '#c6282844' };
+  const style = ndd ? { background: '#EEF0F4', color: '#344054', borderColor: '#0002' } : b ? { background: b.fill, color: b.text, borderColor: '#0002' } : { background: 'var(--red-bg)', color: 'var(--red)', borderColor: '#c6282844' };
   return (
     <select className="fw cls-pick" style={style} value={r.classOverride || ''} onChange={(e) => onChange(e.target.value)}
       title={r.classOverride ? 'Set by hand (flagged in QC if it differs from the criteria)' : cls.reason || crit?.reason || 'From the acceptance criteria'}>
-      <option value="">{auto || PENDING}</option>
+      <option value="">{ndd && !r.classOverride ? 'NDD' : auto || PENDING}</option>
+      <option value={NDD}>NDD - No Defect Detected</option>
       {p.criteria.bands.map((x) => <option key={x.label} value={x.label}>{x.label}{x.label === auto ? '' : ' (set)'}</option>)}
     </select>
   );

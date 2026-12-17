@@ -86,7 +86,7 @@ function modernHeader(model, pageW) {
       ] },
       { width: LW, stack: [zone(model.logos.contractor, 'right', 'VELOSI LOGO')] },
     ], columnGap: 10 },
-    { canvas: [{ type: 'rect', x: 0, y: 9, w: W, h: 1.6, color: NAVY }, { type: 'rect', x: 0, y: 10.6, w: 70, h: 2.2, color: ACCENT }, { type: 'rect', x: W - 70, y: 10.6, w: 70, h: 2.2, color: ACCENT }] },
+    { canvas: [{ type: 'rect', x: 0, y: 9, w: W, h: 1.6, color: NAVY }] } /* blue corner accents removed (user 2026-12-17) */,
   ] };
 }
 
@@ -173,7 +173,7 @@ function photoCell(it, w, h) {
 function block(b, avail, model, topMargin) {
   switch (b.t) {
     case 'cover': return cover(b, avail, topMargin);
-    case 'heading': if (MOD) return { stack: [{ text: b.text.replace(/\s{2,}/g, '  '), id: b.id, bold: true, fontSize: 13, color: NAVY }, ...(b.center ? [] : [{ canvas: [{ type: 'rect', x: 0, y: 3, w: 36, h: 2.5, color: ACCENT }] }])], alignment: b.center ? 'center' : 'left', margin: [0, 8, 0, b.center ? 12 : 10] }; return { text: b.text, id: b.id, bold: true, fontSize: 11, decoration: b.underline ? 'underline' : undefined, alignment: b.center ? 'center' : 'left', margin: [b.center ? 0 : 8, 6, 0, 8] };
+    case 'heading': if (MOD) return { stack: [{ text: b.text.replace(/\s{2,}/g, '  '), id: b.id, bold: true, fontSize: 13, color: NAVY }, /* blue underline removed (user 2026-12-17) */], alignment: b.center ? 'center' : 'left', margin: [0, 8, 0, b.center ? 12 : 10] }; return { text: b.text, id: b.id, bold: true, fontSize: 11, decoration: b.underline ? 'underline' : undefined, alignment: b.center ? 'center' : 'left', margin: [b.center ? 0 : 8, 6, 0, 8] };
     case 'subheading': return { text: b.text.toUpperCase(), bold: true, fontSize: 9.5, color: NAVY, characterSpacing: 0.6, margin: [0, 10, 0, 6] };
     case 'pagebreak': return { text: '', pageBreak: 'after' };
     case 'group': return { stack: b.blocks.map((x) => block(x, avail, model, topMargin)), unbreakable: true };
@@ -232,7 +232,10 @@ function block(b, avail, model, topMargin) {
     ], margin: [0, 0, 0, 10] };
     case 'scanRow': {
       // one scan: bigger and centred (user request); two scans: side by side
-      const one = b.items.length === 1, gap = 10, cw = one ? avail * 0.56 : (avail - gap) / 2, fitH = one ? 205 : 185;
+      // wide scan image (B-scan | A-scan side by side, 2026-12-17): one per row, full width
+      const wide = b.items.some((it) => it.img && (it.img.width || 0) / (it.img.height || 1) > 1.4);
+      if (wide && b.items.length > 1) return { stack: b.items.map((it) => block({ ...b, items: [it], wideN: b.items.length }, avail, model, topMargin)) };
+      const one = b.items.length === 1, gap = 10, cw = wide ? avail : one ? avail * 0.56 : (avail - gap) / 2, fitH = wide ? (b.wideN > 1 ? 200 : 215) : one ? 205 : 185;
       const cell = (it) => {
         const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
         const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };
@@ -393,7 +396,6 @@ function modernCover(b, avail) {
       { absolutePosition: { x: 36, y: 70 }, columns: [{ width: 172, stack: [
         { text: eyebrow.toUpperCase(), fontSize: 7.5, bold: true, color: '#7FB2FF', characterSpacing: 1.6, lineHeight: 1.4 },
         { text: titleTwo, fontSize: 30, bold: true, color: '#FFFFFF', lineHeight: 1.05, margin: [0, 14, 0, 0] },
-        { canvas: [{ type: 'rect', x: 0, y: 0, w: 48, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
         { text: b.modernSub, fontSize: 10.5, color: '#C9D6EA', margin: [0, 14, 0, 0], lineHeight: 1.25 },
         { text: 'REPORT NO.', fontSize: 7, bold: true, color: '#7FB2FF', characterSpacing: 1.2, margin: [0, 230, 0, 4] },
         { text: repNo, fontSize: 10.5, bold: true, color: '#FFFFFF' },
@@ -426,7 +428,6 @@ function modernCover(b, avail) {
       { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
       { absolutePosition: { x: 45, y: 150 }, columns: [{ width: avail, stack: [
         C(f.heading, { fontSize: 22, bold: true, color: '#101828' }),
-        { canvas: [{ type: 'rect', x: avail / 2 - 95, y: 0, w: 190, h: 2.5, color: '#0B3A6E' }], margin: [0, 16, 0, 0] },
         C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 18, 0, 0] }),
         C('on', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
         C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
@@ -478,7 +479,6 @@ function modernCover(b, avail) {
       { absolutePosition: { x: 45, y: 150 }, columns: [{ width: avail, stack: [
         { text: eyebrow.toUpperCase(), fontSize: 8, bold: true, color: '#7FB2FF', characterSpacing: 2 },
         { text: titleTwo, fontSize: 34, bold: true, color: '#FFFFFF', lineHeight: 1.02, margin: [0, 12, 0, 0] },
-        { canvas: [{ type: 'rect', x: 0, y: 0, w: 56, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
         { text: b.modernSub, fontSize: 11, color: '#C9D6EA', margin: [0, 12, 0, 0], lineHeight: 1.2 },
         { margin: [0, 20, 0, 0], table: { widths: [112, 206], body: [['Report No.', repNo], ...tiles4].map(([k, v]) => [
         { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#7FB2FF', characterSpacing: 0.9, margin: [10, 7, 4, 5] },
@@ -498,7 +498,6 @@ function modernCover(b, avail) {
       { columns: [logo(b.clientLogo, b.clientName, 'CLIENT'), logo(b.contractorLogo, b.contractorName, 'CONTRACTOR', true)], columnGap: 0 },
       { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#7FB2FF', characterSpacing: 2, margin: [0, 92, 0, 10] },
       { text: b.modernTitle.replace(' Report', '\nReport'), fontSize: 38, bold: true, color: '#FFFFFF', lineHeight: 1.02 },
-      { canvas: [{ type: 'rect', x: 0, y: 0, w: 64, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
       { text: b.modernSub, fontSize: 12.5, color: '#C9D6EA', margin: [0, 14, 0, 0] },
       { columns: [{ width: 'auto', table: { body: [[
         { text: 'REPORT NO.', fontSize: 7, bold: true, color: '#0B1B33', characterSpacing: 1, fillColor: '#7FB2FF', margin: [8, 5, 8, 4] },

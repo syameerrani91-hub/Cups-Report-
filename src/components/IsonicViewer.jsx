@@ -169,11 +169,48 @@ function wrapText(ctx, text, maxW) {
   if (line) out.push(line); return out;
 }
 
-// Report image: clean, report-style layout. Navy title bar, B-scan with
+// Scan images saved before the side-by-side layout (2026-12-17) are redrawn from the
+// stored .fmp file and the saved interpretation, so old projects get the new picture
+// without pressing "Update confirmed defect". Same photo id; only the picture changes.
+export const SNAPSHOT_LAYOUT = 2;
+export async function refreshScanImages(project, update) {
+  const todo = (project.isonic || []).filter((e) => e.interp && e.scanPhotoId && e.blobId && (e.snapLayout || 1) < SNAPSHOT_LAYOUT && project.photos.some((x) => x.id === e.scanPhotoId));
+  const done = [];
+  for (const e of todo) {
+    try {
+      const b = await getBlob(e.blobId); if (!b) continue;
+      const rec = await parseFmp(await b.arrayBuffer(), e.fileName);
+      const it = e.interp;
+      const range = rangeOf(it.range) || (rec.header.range > 0 ? rec.header.range : 400);
+      const opts = { gainDb: it.gainDb ?? 0, pal: it.pal || 'isonic', fullScale: it.fullScale ?? 100, showCurve: true, meas: it.meas || null, range, normDac: !!it.normDac };
+      const canvas = renderSnapshot(rec, it.mark || null, it.label || '', opts);
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      const file = new File([blob], `${rec.fileName.replace(/\.+fmp$/i, '').replace(/\.+$/, '')}.png`, { type: 'image/png' });
+      const blobId = uid('blob'); await putBlob(blobId, file);
+      done.push({ entryId: e.id, photoId: e.scanPhotoId, blobId, hash: await sha256(file), width: canvas.width, height: canvas.height });
+    } catch { /* unreadable file: keep the old picture */ }
+  }
+  if (!done.length) return 0;
+  const oldBlobs = [];
+  update((d) => {
+    for (const r of done) {
+      const ph = d.photos.find((x) => x.id === r.photoId); const e = d.isonic.find((x) => x.id === r.entryId);
+      if (!ph || !e) continue;
+      oldBlobs.push(ph.blobId);
+      Object.assign(ph, { blobId: r.blobId, hash: r.hash, width: r.width, height: r.height });
+      e.snapLayout = SNAPSHOT_LAYOUT;
+    }
+  });
+  oldBlobs.forEach((id) => deleteBlob(id).catch(() => {}));
+  return done.length;
+}
+
+// Report image: clean, report-style layout. B-scan (bigger) left, A-scan +
+// value chips right, side by side (user 2026-12-17). Navy title bar, B-scan with
 // X / Y axes, grid and %FSH colour scale, the marked indication with a
 // callout, the A-scan at the marked X with a cursor at Y, and value chips.
 function renderSnapshot(rec, mark, label, opts) {
-  const W = 1400, H = 1420, g = Math.pow(10, opts.gainDb / 20);
+  const W = 2220, H = 1110, g = Math.pow(10, opts.gainDb / 20);
   const NAVY = '#13294B', INK = '#1D2939', MUTED = '#667085', LINE = '#D0D5DD', BLUE = '#2B6CB0';
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -187,7 +224,7 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.font = font(22); ctx.fillStyle = '#C9D3E6'; ctx.textAlign = 'right';
   // date / operator not printed on the scan image (user 2026-12-17)
   // B-scan panel
-  const bx = 120, by = 150, bh = 620, bw = Math.round(bh * 1.13); // ISONIC B-scan proportion (user screenshots)
+  const bx = 120, by = 150, bh = 820, bw = Math.round(bh * 1.13); // ISONIC B-scan proportion (user screenshots)
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText('B-SCAN', bx, by - 22);
   drawBScan(ctx, rec, bx, by, bw, bh, opts);
@@ -248,7 +285,7 @@ function renderSnapshot(rec, mark, label, opts) {
     lines.forEach((l, i) => ctx.fillText(l, lx + 22, ly + 12 + i * 32));
   }
   // A-scan panel
-  const ax = 120, ay = 900, ah = 400, aw = Math.round(ah * 1.52); // ISONIC A-scan proportion
+  const ax = bx + bw + 210, ay = by, aw = W - ax - 50, ah = Math.round(aw / 1.52); // ISONIC A-scan proportion, right of the B-scan
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(`A-SCAN  at  X = ${fmtL(rec, s)}`, ax, ay - 22);
   drawAScan(ctx, rec, s, ax, ay, aw, ah, { ...opts, cursor: mark ? k : null });
@@ -259,13 +296,14 @@ function renderSnapshot(rec, mark, label, opts) {
   // value chips
   const raw = value(rec, s, k);
   const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], ['Amplitude', fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
-  const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
+  // chips in one row under the A-scan, bottom-aligned with the B-scan
+  const gap = 20, cw = (aw - gap * 2) / 3, cy = ay + ah + 70, ch = by + bh - cy;
   chips.forEach(([kk, vv], i) => {
-    const y = ay + i * (ch + gap);
+    const cx0 = ax + i * (cw + gap), y = cy;
     rr(cx0, y, cw, ch, 10); ctx.fillStyle = '#F5F7FA'; ctx.fill(); ctx.strokeStyle = '#E4E7EC'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = BLUE; ctx.fillRect(cx0, y + 14, 5, ch - 28);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = MUTED; ctx.font = font(18, true); ctx.fillText(kk.toUpperCase(), cx0 + 22, y + 12);
-    ctx.fillStyle = NAVY; ctx.font = font(34, true); ctx.fillText(vv, cx0 + 22, y + ch / 2 - 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = MUTED; ctx.font = font(17, true); ctx.fillText(kk.toUpperCase(), cx0 + 18, y + 20);
+    ctx.fillStyle = NAVY; ctx.font = font(40, true); ctx.fillText(vv, cx0 + 22, y + ch / 2 - 4);
   });
   // footer
   ctx.fillStyle = MUTED; ctx.font = font(17); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -531,7 +569,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         if (old) d.photos = d.photos.filter((x) => x.id !== old.id);
         if (photo) d.photos.push({ ...photo, pointId: pid });
         const x = d.isonic.find((y) => y.id === e.id);
-        Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp });
+        Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp, snapLayout: SNAPSHOT_LAYOUT });
         return applyIsonicToPoint(d, pid);
       };
       const res = mutate(structuredClone(project)); // same change on a copy, to report what happened
@@ -563,7 +601,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         <div className={`iso-drop ${drag ? 'over' : ''}`} onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); load([...e.dataTransfer.files]); }}>
           <div className="iso-drop-icon">〰</div>
           <b>Drop ISONIC .fmp files here</b>
-          <div className="muted small">e.g. <code>L2950.ps1.upstream..fmp</code> · several files at once is fine</div>
+          <div className="muted small">e.g. <code>L2950.ps1.upstream.fmp</code> · several files at once is fine</div>
           <ol className="iso-how">
             <li><b>Open</b> the .fmp files of the job (named line.psN.upstream / downstream)</li>
             <li><b>Click</b> the indication on the B-scan and read the % / thickness</li>

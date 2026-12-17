@@ -224,7 +224,7 @@ function blocks(b, avail) {
     case 'heading': {
       if (MOD) {
         const r = run(b.text.replace(/\s{2,}/g, '  '), { bold: true, size: 13, color: NAVY });
-        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, border: b.center ? undefined : { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(ACCENT), space: 3 } }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
+        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
       }
       const r = run(b.text, { bold: true, size: 11, underline: b.underline });
       return [para([b.id ? new Bookmark({ id: b.id, children: [r] }) : r], { align: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, before: 120, after: 160, keepNext: true })];
