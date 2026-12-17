@@ -131,6 +131,10 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
               {[['white', 'White'], ['minimal', 'Navy panel'], ['hero', 'Navy hero'], ['split', 'Split']].map(([k, l]) => (
                 <button key={k} className={`btn small ${(p.options.coverStyle || 'white') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverStyle = k; })}>{l}</button>
               ))}</div>}
+            {(p.options.template || 'modern') === 'modern' && (p.options.coverStyle || 'white') === 'white' && <div className="seg" style={{ marginTop: 8 }}><span className="small muted" style={{ marginRight: 6 }}>Report info</span>
+              {[['slate', 'Slate rows'], ['navy', 'Navy panel'], ['grid', 'Card grid']].map(([k, l]) => (
+                <button key={k} className={`btn small ${(p.options.coverDetails || 'slate') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.coverDetails = k; })}>{l}</button>
+              ))}</div>}
             <p className="muted small">Modern adds a results dashboard, a plain-language legend and one summary sheet per pipe support. Classic matches the original layout.</p>
           </Card>
           <Card title="Sections">
