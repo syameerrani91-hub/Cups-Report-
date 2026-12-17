@@ -420,9 +420,9 @@ function modernCover(b, avail) {
         { text: titleTwo, fontSize: 38, bold: true, color: '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
         { text: b.modernSub, fontSize: 12, color: '#475467', margin: [22, 14, 0, 0] },
         { margin: [0, 22, 0, 0], table: { widths: [140, 230], body: det.map(([k, v]) => [
-          { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9, margin: [19, 7, 4, 5] },
+          { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9, margin: [16, 7, 4, 5] },
           { text: v || '-', fontSize: 10, bold: true, color: '#0E2140', margin: [4, 5, 6, 5] },
-        ]) }, layout: { hLineWidth: () => 0.6, vLineWidth: (i) => (i === 0 ? 3 : 0), vLineColor: () => '#3D8BFF', hLineColor: () => '#E4E7EC', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
+        ]) }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => '#0E2140', hLineColor: () => '#E4E7EC', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
       ] }] },
       { absolutePosition: { x: 45, y: 552 }, columns: [{ width: avail, stack: [
         { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
@@ -494,7 +494,7 @@ function coverBackground(style, size) {
     { type: 'rect', x: 233, y: H - 40, w: W - 233, h: 40, color: '#F3F5F9' },
   ];
   if (style === 'white') return [
-    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ type: 'ellipse', x: W + 60, y: 330, r1: 50 + i * 28, r2: 50 + i * 28, lineWidth: i === 2 ? 1.4 : 0.6, lineColor: i === 2 ? '#3D8BFF' : '#D6E2F5' })),
+    // wavefront arcs removed (user 2026-12-17 "logo bulat ni xpayah")
     { type: 'line', x1: 45, y1: 118, x2: W - 45, y2: 118, lineWidth: 0.6, lineColor: '#D0D5DD' },
     { type: 'rect', x: 45, y: 182, w: 6, h: 118, color: '#0E2140' },
     { type: 'rect', x: 0, y: 530, w: W, h: H - 530, color: '#F3F5F9' },
