@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { listProjects, saveProject, getProject } from './lib/db.js';
 import { runQC } from './lib/qc.js';
-import { useToast, Icon } from './components/ui.jsx';
+import { useToast, Icon, FileButton } from './components/ui.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import ProjectForm from './components/ProjectForm.jsx';
 import UploadCentre from './components/UploadCentre.jsx';
@@ -131,7 +131,7 @@ export default function App() {
                   {menu === x.id && (
                     <div className="side-menu" onClick={(e) => e.stopPropagation()}>
                       <button onClick={() => { setMenu(null); acts.duplicate(x); }}>Duplicate</button>
-                      <button onClick={() => { setMenu(null); acts.backup(x); }}>Backup</button>
+                      <button onClick={() => { setMenu(null); acts.backup(x); }}>Export project (.json)</button>
                       <button className="danger" onClick={() => { setMenu(null); acts.remove(x); }}>Delete</button>
                     </div>
                   )}
@@ -159,7 +159,11 @@ export default function App() {
         </nav>
         <div className="sidebar-foot">
           {project && <div className={`save save-${saveState}`}>{saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save error' : 'All changes saved locally'}</div>}
-          <div className="muted small">Data is stored in this browser (IndexedDB). Use project backup to move between computers.</div>
+          <div className="side-io">
+            {project && <button className="side-io-b" onClick={() => acts.backup(project)} title={`Download ${project.info.projectNo || 'project'}.json`}>⇩ Export .json</button>}
+            <FileButton className="side-io-b" accept=".json,application/json" onFiles={acts.restore}>⇧ Import .json</FileButton>
+          </div>
+          <div className="muted small">Data is stored in this browser. Export the project as a .json file (named by project no.) to keep it or open it on another computer.</div>
         </div>
       </aside>
       <main className="main">

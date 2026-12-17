@@ -49,7 +49,7 @@ export default function Dashboard({ projects, refresh, open, toast }) {
           <div className="row gap wrap dash-hero-actions">
             <button className="btn hero-primary" onClick={create}>+ New project</button>
             <button className="btn hero-ghost" onClick={demo}>Load reference example</button>
-            <FileButton className="btn hero-ghost" accept=".json" onFiles={restore}>Restore backup</FileButton>
+            <FileButton className="btn hero-ghost" accept=".json" onFiles={restore}>Import project (.json)</FileButton>
           </div>
         </div>
         <div className="dash-hero-art" aria-hidden="true">

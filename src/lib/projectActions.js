@@ -23,9 +23,9 @@ export function projectActions({ refresh, open, toast, beforeDelete }) {
     ['pr', 'fr'].forEach((t) => ['prepared', 'reviewed', 'approved'].forEach((r) => { c.info[t][r].signatureBlobId = re(c.info[t][r].signatureBlobId); }));
     await saveProject(c); refresh(); toast('Project duplicated');
   };
-  const backup = async (p) => { toast('Preparing backup…'); download(await exportProjectBackup(p), `${(p.info.projectNo || 'project').replace(/\W+/g, '_')}_backup.cupsproj.json`); };
+  const backup = async (p) => { toast('Preparing backup…'); download(await exportProjectBackup(p), `${(p.info.projectNo || 'project').trim().replace(/[^\w.-]+/g, '_')}.json`); toast(`Saved ${p.info.projectNo || 'project'}.json - keep it to load the project again`); }; // file named by project no (user 2026-12-17)
   const restore = async ([f]) => {
-    try { const p = await importProjectBackup(f); await refresh(); toast(`Project ${p.info.projectNo} restored`); } catch (e) { toast(e.message, 'error'); }
+    try { const p = await importProjectBackup(f); await refresh(); toast(`Project ${p.info.projectNo} loaded`); if (open) open(p.id); } catch (e) { toast(e.message, 'error'); }
   };
   return { create, demo, remove, duplicate, backup, restore };
 }
