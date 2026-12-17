@@ -232,7 +232,10 @@ function block(b, avail, model, topMargin) {
     ], margin: [0, 0, 0, 10] };
     case 'scanRow': {
       // one scan: bigger and centred (user request); two scans: side by side
-      const one = b.items.length === 1, gap = 10, cw = one ? avail * 0.56 : (avail - gap) / 2, fitH = one ? 205 : 185;
+      // wide scan image (B-scan | A-scan side by side, 2026-12-17): one per row, full width
+      const wide = b.items.some((it) => it.img && (it.img.width || 0) / (it.img.height || 1) > 1.4);
+      if (wide && b.items.length > 1) return { stack: b.items.map((it) => block({ ...b, items: [it], wideN: b.items.length }, avail, model, topMargin)) };
+      const one = b.items.length === 1, gap = 10, cw = wide ? avail : one ? avail * 0.56 : (avail - gap) / 2, fitH = wide ? (b.wideN > 1 ? 200 : 215) : one ? 205 : 185;
       const cell = (it) => {
         const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
         const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };

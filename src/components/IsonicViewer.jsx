@@ -169,11 +169,12 @@ function wrapText(ctx, text, maxW) {
   if (line) out.push(line); return out;
 }
 
-// Report image: clean, report-style layout. Navy title bar, B-scan with
+// Report image: clean, report-style layout. B-scan (bigger) left, A-scan +
+// value chips right, side by side (user 2026-12-17). Navy title bar, B-scan with
 // X / Y axes, grid and %FSH colour scale, the marked indication with a
 // callout, the A-scan at the marked X with a cursor at Y, and value chips.
 function renderSnapshot(rec, mark, label, opts) {
-  const W = 1400, H = 1420, g = Math.pow(10, opts.gainDb / 20);
+  const W = 2220, H = 1110, g = Math.pow(10, opts.gainDb / 20);
   const NAVY = '#13294B', INK = '#1D2939', MUTED = '#667085', LINE = '#D0D5DD', BLUE = '#2B6CB0';
   const c = document.createElement('canvas'); c.width = W; c.height = H;
   const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, W, H);
@@ -187,7 +188,7 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.font = font(22); ctx.fillStyle = '#C9D3E6'; ctx.textAlign = 'right';
   // date / operator not printed on the scan image (user 2026-12-17)
   // B-scan panel
-  const bx = 120, by = 150, bh = 620, bw = Math.round(bh * 1.13); // ISONIC B-scan proportion (user screenshots)
+  const bx = 120, by = 150, bh = 820, bw = Math.round(bh * 1.13); // ISONIC B-scan proportion (user screenshots)
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText('B-SCAN', bx, by - 22);
   drawBScan(ctx, rec, bx, by, bw, bh, opts);
@@ -248,7 +249,7 @@ function renderSnapshot(rec, mark, label, opts) {
     lines.forEach((l, i) => ctx.fillText(l, lx + 22, ly + 12 + i * 32));
   }
   // A-scan panel
-  const ax = 120, ay = 900, ah = 400, aw = Math.round(ah * 1.52); // ISONIC A-scan proportion
+  const ax = bx + bw + 210, ay = by, aw = W - ax - 50, ah = Math.round(aw / 1.52); // ISONIC A-scan proportion, right of the B-scan
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
   ctx.fillText(`A-SCAN  at  X = ${fmtL(rec, s)}`, ax, ay - 22);
   drawAScan(ctx, rec, s, ax, ay, aw, ah, { ...opts, cursor: mark ? k : null });
@@ -259,13 +260,14 @@ function renderSnapshot(rec, mark, label, opts) {
   // value chips
   const raw = value(rec, s, k);
   const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], ['Amplitude', fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
-  const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
+  // chips in one row under the A-scan, bottom-aligned with the B-scan
+  const gap = 20, cw = (aw - gap * 2) / 3, cy = ay + ah + 70, ch = by + bh - cy;
   chips.forEach(([kk, vv], i) => {
-    const y = ay + i * (ch + gap);
+    const cx0 = ax + i * (cw + gap), y = cy;
     rr(cx0, y, cw, ch, 10); ctx.fillStyle = '#F5F7FA'; ctx.fill(); ctx.strokeStyle = '#E4E7EC'; ctx.lineWidth = 1.5; ctx.stroke();
     ctx.fillStyle = BLUE; ctx.fillRect(cx0, y + 14, 5, ch - 28);
-    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = MUTED; ctx.font = font(18, true); ctx.fillText(kk.toUpperCase(), cx0 + 22, y + 12);
-    ctx.fillStyle = NAVY; ctx.font = font(34, true); ctx.fillText(vv, cx0 + 22, y + ch / 2 - 2);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = MUTED; ctx.font = font(17, true); ctx.fillText(kk.toUpperCase(), cx0 + 18, y + 20);
+    ctx.fillStyle = NAVY; ctx.font = font(40, true); ctx.fillText(vv, cx0 + 22, y + ch / 2 - 4);
   });
   // footer
   ctx.fillStyle = MUTED; ctx.font = font(17); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
