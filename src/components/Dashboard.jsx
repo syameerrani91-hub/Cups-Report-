@@ -45,7 +45,7 @@ export default function Dashboard({ projects, refresh, open, toast }) {
         <div>
           <div className="dash-date">{today}</div>
           <h1>{greet} 👋</h1>
-          <p>Prepare Preliminary and Final CUPS inspection reports - from ISONIC scans to client-ready PDF and Word.</p>
+          <p>Prepare Preliminary and Final CUPS inspection reports - from ISONIC scans to client-ready PDF.</p>
           <div className="row gap wrap dash-hero-actions">
             <button className="btn hero-primary" onClick={create}>+ New project</button>
             <button className="btn hero-ghost" onClick={demo}>Load reference example</button>
@@ -98,7 +98,7 @@ export default function Dashboard({ projects, refresh, open, toast }) {
           ['Results Table', 'Filled from the interpretation - check and verify'],
           ['Photos', 'Add site photographs; scan images are already placed'],
           ['QC Validation', 'Clear errors before issue'],
-          ['Preview & Export', 'PDF · Word · Excel'],
+          ['Preview & Export', 'PDF · Excel'],
         ].map(([t, d], i) => (
           <div key={t} className="flow-step"><div className="flow-n">{i + 1}</div><div className="flow-t">{t}</div><div className="flow-d">{d}</div></div>
         ))}

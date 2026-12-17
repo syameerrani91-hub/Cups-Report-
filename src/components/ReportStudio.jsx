@@ -111,7 +111,7 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
       </div>
       <div className="export-bar">
         <button className="btn primary" disabled={!!busy} onClick={() => exportAs('pdf')}>⬇ {type} – PDF</button>
-        <button className="btn primary" disabled={!!busy} onClick={() => exportAs('docx')}>⬇ {type} – Word (.docx)</button>
+        {/* Word export removed from the studio - PDF only (user 2026-12-17) */}
         <button className="btn" disabled={!!busy} onClick={() => exportAs('xlsx')}>⬇ Inspection data – Excel</button>
         <span className="sep" />
         {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : meta.warnings ? <Badge kind="amber">Ready to issue – {meta.warnings} warning(s) to review</Badge> : <Badge kind="green">Ready to issue</Badge>)}
