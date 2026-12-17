@@ -185,10 +185,17 @@ export function findPoint(p, lineNo, point) {
 }
 
 // Effective classification for a record (dataset 'prelim' | 'final').
+// No Defect Detected (user 2026-12-17): scan checked, no indication. Classification "NDD",
+// wall loss N/A, remaining thickness N/A (nothing measured). Set by the ISONIC
+// "No defect detected" label or by picking NDD in the Results Table.
+export const NDD = 'NDD';
+export const isNDD = (r) => !!r && (r.status || 'Completed') === 'Completed' && (r.classOverride === NDD || (!r.classOverride && /no defect detected/i.test(r.resultText || '') && !(parsePercent(r.wallLoss) > 0)));
+
 export function recordClass(rec, criteria) {
   if (!rec) return { label: '', source: '' };
   if (rec.status === 'Restricted') return { label: 'Restricted', source: 'status' };
   if (rec.status === 'Not Inspected') return { label: 'Not Inspected', source: 'status' };
+  if (isNDD(rec)) return { label: NDD, source: 'ndd' };
   if (rec.classOverride) return { label: rec.classOverride, source: 'override' };
   const wl = parsePercent(rec.wallLoss);
   if (wl === null) return { label: '', source: 'none' };
@@ -217,7 +224,7 @@ export function stats(p, dataset) {
     if (r.status === 'Not Inspected') { s.notInspected++; continue; }
     s.inspected++;
     const c = recordClass(r, p.criteria).label;
-    if (c === 'Minor') s.minor++; else if (c === 'Major') s.major++; else if (c === 'Severe') s.severe++;
+    if (c === NDD) { /* inspected, no defect */ } else if (c === 'Minor') s.minor++; else if (c === 'Major') s.major++; else if (c === 'Severe') s.severe++;
     else if (parsePercent(r.wallLoss) !== null) s.unclassified++;
   }
   s.indications = s.minor + s.major + s.severe + s.unclassified;
