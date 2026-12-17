@@ -169,6 +169,42 @@ function wrapText(ctx, text, maxW) {
   if (line) out.push(line); return out;
 }
 
+// Scan images saved before the side-by-side layout (2026-12-17) are redrawn from the
+// stored .fmp file and the saved interpretation, so old projects get the new picture
+// without pressing "Update confirmed defect". Same photo id; only the picture changes.
+export const SNAPSHOT_LAYOUT = 2;
+export async function refreshScanImages(project, update) {
+  const todo = (project.isonic || []).filter((e) => e.interp && e.scanPhotoId && e.blobId && (e.snapLayout || 1) < SNAPSHOT_LAYOUT && project.photos.some((x) => x.id === e.scanPhotoId));
+  const done = [];
+  for (const e of todo) {
+    try {
+      const b = await getBlob(e.blobId); if (!b) continue;
+      const rec = await parseFmp(await b.arrayBuffer(), e.fileName);
+      const it = e.interp;
+      const range = rangeOf(it.range) || (rec.header.range > 0 ? rec.header.range : 400);
+      const opts = { gainDb: it.gainDb ?? 0, pal: it.pal || 'isonic', fullScale: it.fullScale ?? 100, showCurve: true, meas: it.meas || null, range, normDac: !!it.normDac };
+      const canvas = renderSnapshot(rec, it.mark || null, it.label || '', opts);
+      const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+      const file = new File([blob], `${rec.fileName.replace(/\.+fmp$/i, '').replace(/\.+$/, '')}.png`, { type: 'image/png' });
+      const blobId = uid('blob'); await putBlob(blobId, file);
+      done.push({ entryId: e.id, photoId: e.scanPhotoId, blobId, hash: await sha256(file), width: canvas.width, height: canvas.height });
+    } catch { /* unreadable file: keep the old picture */ }
+  }
+  if (!done.length) return 0;
+  const oldBlobs = [];
+  update((d) => {
+    for (const r of done) {
+      const ph = d.photos.find((x) => x.id === r.photoId); const e = d.isonic.find((x) => x.id === r.entryId);
+      if (!ph || !e) continue;
+      oldBlobs.push(ph.blobId);
+      Object.assign(ph, { blobId: r.blobId, hash: r.hash, width: r.width, height: r.height });
+      e.snapLayout = SNAPSHOT_LAYOUT;
+    }
+  });
+  oldBlobs.forEach((id) => deleteBlob(id).catch(() => {}));
+  return done.length;
+}
+
 // Report image: clean, report-style layout. B-scan (bigger) left, A-scan +
 // value chips right, side by side (user 2026-12-17). Navy title bar, B-scan with
 // X / Y axes, grid and %FSH colour scale, the marked indication with a
@@ -533,7 +569,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         if (old) d.photos = d.photos.filter((x) => x.id !== old.id);
         if (photo) d.photos.push({ ...photo, pointId: pid });
         const x = d.isonic.find((y) => y.id === e.id);
-        Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp });
+        Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp, snapLayout: SNAPSHOT_LAYOUT });
         return applyIsonicToPoint(d, pid);
       };
       const res = mutate(structuredClone(project)); // same change on a copy, to report what happened

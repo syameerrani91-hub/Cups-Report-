@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Area, Text, GridEditor, ListEditor, Field } from './ui.jsx';
 import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid, createFinalFromPrelim, reportNoOf } from '../lib/model.js';
 import { buildReport } from '../lib/reportModel.js';
+import { refreshScanImages } from './IsonicViewer.jsx';
 import { renderPdf } from '../lib/pdfExport.js';
 import { renderDocx } from '../lib/docxExport.js';
 import { exportWorkbook, download } from '../lib/xlsxExport.js';
@@ -19,6 +20,8 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
   const host = useRef();
   const genId = useRef(0);
 
+  // redraw scan images saved in the old stacked layout (once per project)
+  useEffect(() => { refreshScanImages(p, update).then((n) => { if (n) toast(`${n} CUPS scan image(s) redrawn in the new B-scan | A-scan layout`); }).catch(() => {}); }, [p.id]); // eslint-disable-line
   const key = JSON.stringify([type, p.updatedAt]);
   useEffect(() => { setStale(true); if (!auto) return undefined; const t = setTimeout(() => refresh(), 1200); return () => clearTimeout(t); }, [key, auto, zoom]); // eslint-disable-line
 
