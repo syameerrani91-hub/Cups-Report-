@@ -1,7 +1,7 @@
 // Builds a renderer-neutral report model from project data. Both the PDF and
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
-import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS, reportNoOf } from './model.js';
+import { stats, EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS, reportNoOf } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
 import { accent as accentOf, tint } from './color.js';
@@ -57,6 +57,7 @@ export async function buildReport(p, type) {
         signers,
         modernTitle: isFR ? 'Final Inspection Report' : 'Preliminary Inspection Report',
         clientLogo: logos.client, contractorLogo: logos.contractor, clientName: p.info.clientName || '', contractorName: p.info.contractor || '', draft: qc.errors > 0 || (isFR && !approvalValid(p)),
+        glance: (() => { const st = stats(p, isFR ? 'final' : 'prelim'); return [['Pipe supports', st.total], ['Inspected', st.inspected], ['Indications', st.indications], ['Restricted', st.restricted]]; })(), // cover "scope at a glance" (user 2026-12-17)
         coverStyle: p.options?.coverStyle || 'white', // white page + vertical details (user 2026-12-17)
         modernSub: `${p.info.technique || 'CUPS'} on ${String(p.info.scopeTitle || 'selected pipe supports').toLowerCase()}`,
         info: [

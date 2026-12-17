@@ -419,12 +419,28 @@ function modernCover(b, avail) {
         { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#3D8BFF', characterSpacing: 2, margin: [22, 0, 0, 10] },
         { text: titleTwo, fontSize: 38, bold: true, color: '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
         { text: b.modernSub, fontSize: 12, color: '#475467', margin: [22, 14, 0, 0] },
-        { margin: [0, 22, 0, 0], table: { widths: [140, 230], body: det.map(([k, v]) => [
-          { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9, margin: [16, 7, 4, 5] },
-          { text: v || '-', fontSize: 10, bold: true, color: '#0E2140', margin: [4, 5, 6, 5] },
-        ]) }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => '#0E2140', hLineColor: () => '#E4E7EC', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
+        // details (left) and scope-at-a-glance tiles (right) side by side (user 2026-12-17)
+        { margin: [0, 30, 0, 0], columns: [
+          { width: avail - 196, stack: [
+            { text: 'PROJECT DETAILS', fontSize: 7.5, bold: true, color: '#3D8BFF', characterSpacing: 1.6, margin: [22, 0, 0, 8] },
+            { table: { widths: [104, avail - 196 - 116], body: det.map(([k, v]) => [
+              { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9, margin: [16, 7, 4, 5] },
+              { text: v || '-', fontSize: 10, bold: true, color: '#0E2140', margin: [4, 5, 6, 5] },
+            ]) }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => '#0E2140', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
+          ] },
+          { width: 180, stack: b.glance ? [
+            { text: 'SCOPE AT A GLANCE', fontSize: 7.5, bold: true, color: '#3D8BFF', characterSpacing: 1.6, margin: [0, 0, 0, 8] },
+            { table: { widths: ['*', 8, '*'], body: [0, 2].flatMap((r) => [
+              [r, null, r + 1].map((j) => (j === null ? { text: '' } : (([k, v]) => ({ stack: [
+                { text: String(v), fontSize: 22, bold: true, color: j === 2 && v ? '#FF9A57' : '#FFFFFF' },
+                { text: k.toUpperCase(), fontSize: 6.2, bold: true, color: '#9FB8DD', characterSpacing: 0.7, margin: [0, 2, 0, 0] },
+              ], fillColor: '#0E2140', margin: [10, 8, 6, 9] }))(b.glance[j]))),
+              ...(r === 0 ? [[{ text: '', fontSize: 3 }, { text: '', fontSize: 3 }, { text: '', fontSize: 3 }]] : []),
+            ]) }, layout: { hLineWidth: () => 0, vLineWidth: () => 0, paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
+          ] : [] },
+        ], columnGap: 16 },
       ] }] },
-      { absolutePosition: { x: 45, y: 552 }, columns: [{ width: avail, stack: [
+      { absolutePosition: { x: 45, y: 520 }, columns: [{ width: avail, stack: [
         { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
         { ...approval(w4), unbreakable: false, fillColor: '#FFFFFF' },
       ] }] },
@@ -497,7 +513,7 @@ function coverBackground(style, size) {
     // wavefront arcs removed (user 2026-12-17 "logo bulat ni xpayah")
     { type: 'line', x1: 45, y1: 118, x2: W - 45, y2: 118, lineWidth: 0.6, lineColor: '#D0D5DD' },
     { type: 'rect', x: 45, y: 182, w: 6, h: 118, color: '#0E2140' },
-    { type: 'rect', x: 0, y: 530, w: W, h: H - 530, color: '#F3F5F9' },
+    { type: 'rect', x: 0, y: 500, w: W, h: H - 500, color: '#F3F5F9' },
     foot,
   ];
   if (style === 'minimal') {
