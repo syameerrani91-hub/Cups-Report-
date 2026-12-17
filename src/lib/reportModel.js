@@ -163,9 +163,9 @@ export async function buildReport(p, type) {
   if (!hidden.has('summaryTable')) {
     H('summaryTable');
     body.push({ t: 'para', text: R(tx.summaryTitle), bold: true });
-    body.push(...[].concat(modern ? frLedger(p) : frSummaryTable(p)));
+    body.push(prTable(p, 'final')); // same table as the PR (user 2026-12-17)
     if (modern) body.push({ t: 'spacer', h: 6 }, legendStrip(p)); // legend under the findings table (user 2026-12-17)
-    model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
+    model.sections.push({ orientation: 'landscape', header: 'fr', blocks: body.splice(0) });
   }
 
   if (!hidden.has('details')) {
@@ -388,7 +388,6 @@ function tone(p, k) {
   if (k.key === 'notinsp') return { fg: '#475467', bg: '#EEF0F4', label: 'Not inspected' };
   return { fg: '#C00000', bg: '#FDECEC', label: 'Pending Verification' };
 }
-const limits = (p) => p.criteria.bands.slice(0, -1).map((b) => b.max).filter((x) => Number.isFinite(+x));
 
 // Classification legend (Modern, Equipment section): pill, range with a 0-100% scale, meaning, action.
 function classificationTable(p) {
@@ -401,50 +400,6 @@ function classificationTable(p) {
     }),
   ];
   return { t: 'table', style: 'ledger', widths: [1, 1.15, 1.45, 2.1], header: [['Classification', 'Wall loss range', 'Meaning', 'Recommended action'].map((x) => ({ text: x }))], body: rows, align: 'left', size: 8.5, fullWidth: true };
-}
-
-// Modern inspection summary: one clean ledger row per pipe support.
-function frLedger(p) {
-  const marks = limits(p);
-  const hasPrev = p.points.some((pt) => parsePercent(p.final[pt.id]?.prevWallLoss) !== null);
-  const noMm = (c) => (c.color === RED || !c.text ? c : { ...c, text: c.text.replace(/mm(\*?)$/, '$1') });
-  const body = orderedPoints(p, 'FR').map((pt, i) => {
-    const r = p.final[pt.id];
-    const k = classify2(p, r);
-    const t = tone(p, k);
-    const wl = r ? parsePercent(r.wallLoss) : null;
-    let wlc;
-    if (k.key === 'pending') wlc = pend();
-    else if (k.key === 'restricted' || k.key === 'notinsp') wlc = { text: '-', color: '#98A2B3' };
-    else if (wl !== null) wlc = { text: `${wl}%`, bold: true, size: 9.5, color: t.fg, bar: { from: 0, to: wl, color: t.fg, marks } };
-    else wlc = { text: 'Nil', color: '#98A2B3' };
-    let rem = '';
-    if (k.key === 'restricted' || k.key === 'notinsp') rem = r.remarks || r.resultText || (k.key === 'restricted' ? 'Restricted scan area' : 'Not inspected');
-    else if (r?.remarks && !detectClassText(r.remarks)) rem = r.remarks;
-    const row = [
-      { text: String(i + 1).padStart(2, '0'), color: '#98A2B3', align: 'center' },
-      pt.lineNo ? { text: pt.lineNo, bold: true, color: NAVY, sub: compactPS(pt.point) || PENDING } : { ...pend(), sub: compactPS(pt.point) },
-      { text: pt.pipeSize || '', align: 'center' },
-      { ...noMm(thkCell(r, 'nominal')), align: 'center' }, { ...noMm(thkCell(r, 'remaining')), align: 'center' },
-      { text: r?.surface || 'N/A' },
-      wlc,
-      k.key === 'pending' ? pend() : { text: t.label, pill: t, inset: 8 },
-      { text: rem, color: '#475467', size: 7.5 },
-    ];
-    if (hasPrev) {
-      // previous campaign shown under the current wall loss (keeps the table on one page)
-      const pv = parsePercent(r?.prevWallLoss);
-      const ch = pv !== null && wl !== null ? +(wl - pv).toFixed(1) : null;
-      row[6] = { ...row[6], subSize: 6.5, sub: pv === null ? 'Prev. NA' : `Prev. ${pv}%${ch === null ? '' : ` (${ch > 0 ? '+' : ''}${ch})`}` };
-    }
-    return row;
-  });
-  const h = (text, align) => ({ text, align });
-  const head = [h('No', 'center'), h('Pipe support'), h('Size', 'center'), h('Nominal\n(mm)', 'center'), h('Remaining\n(mm)', 'center'), h('Surface'), h(hasPrev ? 'Wall loss / prev.' : 'Wall loss'), h('Classification'), h('Remarks')];
-  const widths = hasPrev ? [0.3, 1.38, 0.42, 0.66, 0.74, 0.84, 0.9, 1.06, 1.12] : [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.78, 1.08, 1.2];
-  const tbl = { t: 'table', style: 'ledger', widths, header: [head], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true, tight: body.length > 10 }; // tighter rows so the legend fits under the table
-  if (!hasPrev) return tbl;
-  return [tbl, { t: 'para', size: 7.5, color: '#667085', text: `Prev. = wall loss from the previous campaign${p.info.prevCampaign ? ` (${p.info.prevCampaign})` : ''}; change in percentage points. NA: no previous result. No corrosion rate is derived.` }];
 }
 
 // Modern template: one compact sheet per pipe support - title, result
@@ -524,10 +479,15 @@ function remarksText(p, rec, isFR) {
   return t ? { text: t } : pend();
 }
 
-function prTable(p) {
+// Results table. The FR Inspection Summary uses the same columns as the PR
+// (user 2026-12-17: "nk tabel tu sama dgn yg prelim"); FR reads the final data,
+// remaining wall thickness goes in Measured Thickness, probe comes from the PR record.
+function prTable(p, ds = 'prelim') {
+  const isFR = ds === 'final';
   const header = [hdr(['No', 'Line No.', 'Pipe Size', 'Measured Thickness', 'Probe Used', 'Location', 'Inspection Point', 'Surface Condition', 'Result (%Wall Loss)', 'Remarks'])];
-  const body = orderedPoints(p, 'PR').map((pt, i) => {
-    const r = p.prelim[pt.id] || {};
+  const body = orderedPoints(p, isFR ? 'FR' : 'PR').map((pt, i) => {
+    const pr = p.prelim[pt.id] || {};
+    const r = isFR ? { ...(p.final[pt.id] || {}), measuredThk: p.final[pt.id]?.remainingWT, probe: pr.probe } : pr;
     const restricted = r.status !== 'Completed';
     const line = /^unknown\//i.test(pt.lineNo) ? { runs: [{ text: pt.lineNo.slice(0, 8), color: RED }, { text: pt.lineNo.slice(8) }] } : pt.lineNo ? { text: pt.lineNo } : pend();
     return [
@@ -540,19 +500,6 @@ function prTable(p) {
     ];
   });
   return { t: 'table', widths: [0.45, 1.25, 0.8, 0.95, 0.95, 1, 0.9, 0.9, 1.6, 0.85], header, body, align: 'center', size: 8, rowHeight: 34, repeatHeader: true };
-}
-
-function frSummaryTable(p) {
-  const header = [hdr(['No', 'Line No.', 'Inspection Point', 'Pipe Size', 'Nominal Wall Thickness', 'Remaining Wall Thickness', 'Surface Condition', 'Results\n(%Wall Loss)', 'Remarks'])];
-  const body = orderedPoints(p, 'FR').map((pt, i) => {
-    const r = p.final[pt.id];
-    return [
-      { text: String(i + 1) }, pt.lineNo ? { text: pt.lineNo } : pend(), { text: pt.point || PENDING }, { text: pt.pipeSize || '' },
-      thkCell(r, 'nominal'), thkCell(r, 'remaining'), { text: r?.surface || 'N/A' },
-      resultCell(p, r, true), remarksText(p, r, true),
-    ];
-  });
-  return { t: 'table', widths: [0.35, 1.3, 0.8, 0.6, 0.75, 0.75, 0.9, 1.3, 1.6], header, body, align: 'center', size: 7.5, rowHeight: 26, repeatHeader: true, fullWidth: true };
 }
 
 function thkCell(r, which) {
