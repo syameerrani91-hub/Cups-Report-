@@ -66,7 +66,7 @@ export async function buildReport(p, type) {
           scope: String(p.info.scopeTitle || PENDING).toUpperCase(),
           platform: String(p.info.platform || PENDING).toUpperCase(),
           client: p.info.clientName || PENDING,
-          line: [p.info.startDate && p.info.endDate ? `${longDate(p.info.startDate)} – ${longDate(p.info.endDate)}` : '', p.points.length ? `${p.points.length} pipe support${p.points.length > 1 ? 's' : ''}` : ''].filter(Boolean).join('  ·  '),
+          line: [p.info.startDate && p.info.endDate ? `${longDate(p.info.startDate)} – ${longDate(p.info.endDate)}` : ''].filter(Boolean).join(''), // date only - no pipe-support count (user 2026-12-17)
           rows: [
             ['Client', p.info.clientName || PENDING, 'Report No.', ri.reportNo || PENDING],
             ['Platform / Asset', p.info.platform || PENDING, 'Revision', ri.revision || '-'],
