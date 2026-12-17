@@ -419,8 +419,8 @@ function modernCover(b, avail) {
         { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#3D8BFF', characterSpacing: 2, margin: [22, 0, 0, 10] },
         { text: titleTwo, fontSize: 38, bold: true, color: '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
         { text: b.modernSub, fontSize: 12, color: '#475467', margin: [22, 14, 0, 0] },
-        { margin: [22, 22, 0, 0], table: { widths: [118, 230], body: det.map(([k, v]) => [
-          { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9, margin: [10, 7, 4, 5] },
+        { margin: [0, 22, 0, 0], table: { widths: [140, 230], body: det.map(([k, v]) => [
+          { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9, margin: [19, 7, 4, 5] },
           { text: v || '-', fontSize: 10, bold: true, color: '#0E2140', margin: [4, 5, 6, 5] },
         ]) }, layout: { hLineWidth: () => 0.6, vLineWidth: (i) => (i === 0 ? 3 : 0), vLineColor: () => '#3D8BFF', hLineColor: () => '#E4E7EC', fillColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
       ] }] },
