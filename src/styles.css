@@ -110,6 +110,11 @@ input.req { border-color: var(--red); background: #fff8f8; }
 .row-restricted td { background: #fff7f7; } .row-unverified td:first-child { box-shadow: inset 3px 0 0 #f0b400; }
 .row-diff td { background: #fff8ec; }
 .mv { display: flex; gap: 2px; margin-top: 3px; } .override { margin-top: 3px; font-size: 11px !important; }
+/* Results Table: badge and override stack in their own column so nothing spills into Result text */
+.tbl.data td.cls-cell { min-width: 150px; white-space: nowrap; }
+.tbl.data td.cls-cell select.override { display: block; width: 140px; margin-top: 4px; }
+select.w-surf { width: 150px; }
+.tbl.data select:not([class]) { min-width: 130px; }
 
 /* dropzone & upload */
 .dropzone { border: 2px dashed var(--grey-3); background: #fff; border-radius: 8px; padding: 30px; text-align: center; cursor: pointer; margin-bottom: 18px; display: flex; flex-direction: column; gap: 6px; align-items: center; }
