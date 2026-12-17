@@ -416,8 +416,8 @@ function modernCover(b, avail) {
     const f = b.formal;
     const lg = (l, name, ph, al) => (l ? { width: 200, image: l.dataUrl, fit: [150, 46], alignment: al } : { width: 200, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 11, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 14, 0, 0] });
     const C = (t, o = {}) => ({ text: t, alignment: 'center', ...o });
-    const L = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 5, 4, 5] });
-    const V = (t) => ({ text: t || '-', fontSize: 8.5, color: '#1D2939', margin: [6, 5, 4, 5] });
+    const L = (t) => ({ text: t, bold: true, fontSize: 9, color: '#1D2939', fillColor: '#E6EBF2', margin: [8, 8, 4, 8] });
+    const V = (t) => ({ text: t || '-', fontSize: 9, color: '#1D2939', margin: [8, 8, 4, 8] });
     const body = f.rows.map((r) => (r.length === 2 ? [L(r[0]), { ...V(r[1]), colSpan: 3 }, {}, {}] : [L(r[0]), V(r[1]), L(r[2]), V(r[3])]));
     const grid = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#98A2B3', vLineColor: () => '#98A2B3', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
     const H = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#FFFFFF', fillColor: '#0B3A6E', alignment: 'center', margin: [0, 6, 0, 6] });
@@ -426,16 +426,16 @@ function modernCover(b, avail) {
     const aw = [avail * 0.2, avail * 0.8 / 3, avail * 0.8 / 3, avail * 0.8 / 3];
     return { stack: [
       { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
-      { absolutePosition: { x: 45, y: 150 }, columns: [{ width: avail, stack: [
-        C(f.heading, { fontSize: 22, bold: true, color: '#101828' }),
-        C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 18, 0, 0] }),
-        C('on', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
-        C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
-        C('at', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
-        C(f.platform, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
-        ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 12, 0, 0] })] : []),
+      { absolutePosition: { x: 45, y: 180 }, columns: [{ width: avail, stack: [
+        C(f.heading, { fontSize: 24, bold: true, color: '#101828' }),
+        C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 22, 0, 0] }),
+        C('on', { fontSize: 10, color: '#667085', margin: [0, 15, 0, 0] }),
+        C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 15, 0, 0] }),
+        C('at', { fontSize: 10, color: '#667085', margin: [0, 15, 0, 0] }),
+        C(f.platform, { fontSize: 13, bold: true, color: '#101828', margin: [0, 15, 0, 0] }),
+        ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 15, 0, 0] })] : []),
         // PRELIMINARY / FINAL badge removed (user 2026-12-17 "ni buang")
-        { table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid, margin: [0, 50, 0, 0] },
+        { table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid, margin: [0, 58, 0, 0] },
       ] }] },
       // sign-off box sits low on the page (user 2026-12-17 "align dekat bawah sikit")
       { absolutePosition: { x: 45, y: 655 }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
