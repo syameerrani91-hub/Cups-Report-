@@ -185,7 +185,7 @@ function renderSnapshot(rec, mark, label, opts) {
   ctx.fillStyle = '#fff'; ctx.font = font(32, true); ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
   ctx.fillText(rec.fileName.replace(/\.+fmp$/i, '').replace(/\.+$/, ''), 40, 43);
   ctx.font = font(22); ctx.fillStyle = '#C9D3E6'; ctx.textAlign = 'right';
-  ctx.fillText([rec.date, rec.operator].filter(Boolean).join('   ·   '), W - 40, 43);
+  // date / operator not printed on the scan image (user 2026-12-17)
   // B-scan panel
   const bx = 120, by = 150, bh = 620, bw = Math.round(bh * 1.13); // ISONIC B-scan proportion (user screenshots)
   ctx.fillStyle = INK; ctx.font = font(22, true); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -247,7 +247,7 @@ function renderSnapshot(rec, mark, label, opts) {
   if (mark) { const [px, py] = axy(rec, s, k, ax, ay, aw, ah, g); ctx.fillStyle = '#F5A524'; ctx.strokeStyle = NAVY; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
   // value chips
   const raw = value(rec, s, k);
-  const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Indication distance from probe front', fmtA(rec, k, opts.range)], ['Amplitude', fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
+  const chips = [['X · Distance from datum', fmtL(rec, s)], ['Y · Range', fmtA(rec, k, opts.range)], ['Amplitude', fmtDac(rec, raw, k)]]; // H vs DAC (DAC = 100%); no dB chip (user request)
   const cx0 = ax + aw + 50, cw = W - cx0 - 60, gap = 20, ch = (ah - gap * 2) / 3;
   chips.forEach(([kk, vv], i) => {
     const y = ay + i * (ch + gap);
