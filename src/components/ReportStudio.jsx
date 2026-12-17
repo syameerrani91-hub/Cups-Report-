@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Area, Text, GridEditor, ListEditor, Field } from './ui.jsx';
-import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid } from '../lib/model.js';
+import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid, createFinalFromPrelim, reportNoOf } from '../lib/model.js';
 import { buildReport } from '../lib/reportModel.js';
 import { renderPdf } from '../lib/pdfExport.js';
 import { renderDocx } from '../lib/docxExport.js';
@@ -98,18 +98,23 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
   return (
     <div className="page full">
       <div className="page-head">
-        <div><h1>Report Preview & Export</h1><p className="muted">Edit text and sections on the left; the preview on the right is the exact PDF that will be exported. Tables come from Inspection Data, images from Photos & Scans.</p></div>
-        <div className="tabs big">
-          <button className={type === 'PR' ? 'on' : ''} onClick={() => setType('PR')}>Preliminary Report</button>
-          <button className={type === 'FR' ? 'on' : ''} disabled={!p.finalCreated} title={p.finalCreated ? '' : 'Create the final dataset in PR → FR Comparison first'} onClick={() => setType('FR')}>Final Report</button>
+        <div><h1>Report Preview & Export</h1><p className="muted">Edit text and sections on the left; the preview on the right is the exact PDF that will be exported. Tables come from the Results Table, images from Photos & CUPS Scans.</p></div>
+        <div className="rt-switch" role="tablist">
+          {[['PR', 'Preliminary Report', 'PR'], ['FR', 'Final Report', 'FR']].map(([k, l, code]) => (
+            <button key={k} role="tab" aria-selected={type === k} className={`rt-opt ${k.toLowerCase()} ${type === k ? 'on' : ''}`} onClick={() => { if (k === 'FR' && !p.finalCreated) { update((d) => createFinalFromPrelim(d)); toast('Final dataset created from the project data and ISONIC results'); } setType(k); }}>
+              <span className="rt-code">{code}</span>
+              <span className="rt-txt"><b>{l}</b><small>{reportNoOf(p, k) || 'Enter the project no.'}</small></span>
+              {type === k && <span className="rt-tick">✓</span>}
+            </button>
+          ))}
         </div>
       </div>
       <div className="export-bar">
         <button className="btn primary" disabled={!!busy} onClick={() => exportAs('pdf')}>⬇ {type} – PDF</button>
-        <button className="btn primary" disabled={!!busy} onClick={() => exportAs('docx')}>⬇ {type} – Word (.docx)</button>
+        {/* Word export removed from the studio - PDF only (user 2026-12-17) */}
         <button className="btn" disabled={!!busy} onClick={() => exportAs('xlsx')}>⬇ Inspection data – Excel</button>
         <span className="sep" />
-        {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : <Badge kind="green">Ready to issue</Badge>)}
+        {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : meta.warnings ? <Badge kind="amber">Ready to issue – {meta.warnings} warning(s) to review</Badge> : <Badge kind="green">Ready to issue</Badge>)}
         {meta && <button className="btn small ghost" onClick={() => setView('qc')}>QC details →</button>}
         <span className="grow" />
         {busy && <span className="busy">{busy}</span>}
@@ -122,7 +127,8 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
                 <button key={k} className={`btn small ${(p.options.template || 'modern') === k ? 'primary' : 'ghost'}`} onClick={() => update((d) => { d.options.template = k; })}>{l}</button>
               ))}
             </div>
-            <p className="muted small">Modern adds a results dashboard, key findings, plain-language legend and per-support summary banners. Classic matches the original layout.</p>
+            {/* cover style choices removed - one fixed formal cover (user 2026-12-17) */}
+            <p className="muted small">Modern adds a results dashboard, a plain-language legend and one summary sheet per pipe support. Classic matches the original layout.</p>
           </Card>
           <Card title="Sections">
             {sections.map((s) => <label key={s.key} className="chk"><input type="checkbox" checked={!hidden.has(s.key)} onChange={() => toggle(s.key)} /> {s.label}</label>)}
@@ -162,6 +168,13 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
                 <div className="field-label">Acceptance criteria paragraphs</div><ListEditor value={tx.acceptance} onChange={setTx('acceptance')} rows={3} />
                 <p className="muted small">The classification bullet list is generated from the acceptance criteria bands.</p>
               </Card>
+              {(p.options?.template || 'modern') === 'modern' && (
+                <Card title="Modern template: document control & appendices">
+                  <p className="muted small">Blank cells print as "Pending Verification". Placeholders such as {'{{client}}'} are allowed.</p>
+                  <div className="field-label">Appendix B - Personnel qualifications (empty = report signers listed)</div><GridEditor value={tx.personnel || DEFAULT_FR_TEXT.personnel} onChange={setTx('personnel')} />
+                  <div className="field-label">Appendix C - Calibration and reference records</div><GridEditor value={tx.calRecords || DEFAULT_FR_TEXT.calRecords} onChange={setTx('calRecords')} />
+                </Card>
+              )}
               <Card title="7.0 Inspection Summary">{textBlock({ k: "summaryTitle", label: "Table title", rows: 1 })}</Card>
             </>
           )}

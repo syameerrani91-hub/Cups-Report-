@@ -8,11 +8,14 @@ export const SURFACES = ['Satisfactory', 'Rusty Surface', 'Coating Damage', 'Oth
 
 export const PHOTO_CATEGORIES = [
   { key: 'general', label: 'General View', required: true },
-  { key: 'bottom', label: 'View From Bottom Side', required: true },
-  { key: 'access', label: 'Access Point View', required: true },
-  { key: 'additional', label: 'Additional Inspection View', required: false },
+  { key: 'access', label: 'Close View', required: true }, // was 'Access Point View'; close-up of the support (user, 2026-12-10)
+  // 2026-12-16: per PS the user wants only the CUPS scan + General View + Close View.
+  // bottom / additional are kept so older projects still open; the UI no longer offers them.
+  { key: 'bottom', label: 'View From Bottom Side', required: false, legacy: true },
+  { key: 'additional', label: 'Additional Inspection View', required: false, legacy: true },
   { key: 'scan', label: 'CUPS Scan Image', required: true },
 ];
+export const SLOT_CATEGORIES = PHOTO_CATEGORIES.filter((c) => !c.legacy);
 export const catLabel = (k) => PHOTO_CATEGORIES.find((c) => c.key === k)?.label || k;
 
 export const PR_SECTIONS = [
@@ -33,6 +36,7 @@ export const FR_SECTIONS = [
   { key: 'equipment', label: '6.0 Equipment & Acceptance Criteria' },
   { key: 'summaryTable', label: '7.0 Inspection Summary' },
   { key: 'details', label: '8.0 Detailed Inspection Findings (per pipe support)' },
+  { key: 'appendix', label: 'Appendices (Modern)' },
 ];
 
 export const TOKENS = {
@@ -49,6 +53,10 @@ export const TOKENS = {
 };
 
 const signer = () => ({ name: '', position: '', date: '', signatureBlobId: null });
+// Report number is set by the studio from the project number (user 2026-12-16):
+// <project no>-CUPS-PR-001 for the Preliminary, <project no>-CUPS-FR-001 for the Final.
+export const projectBaseNo = (no) => String(no || '').trim().replace(/(-CUPS)?-(PR|FR)-\d+$/i, '');
+export const reportNoOf = (p, type) => { const base = projectBaseNo(p?.info?.projectNo); return base ? `${base}-CUPS-${String(type).toUpperCase()}-001` : ''; };
 const reportInfo = (rev = 'A') => ({ reportNo: '', revision: rev, prepared: signer(), reviewed: signer(), approved: signer() });
 
 export const DEFAULT_FR_TEXT = {
@@ -94,6 +102,11 @@ export const DEFAULT_FR_TEXT = {
   revisions: [
     ['A', '-', 'Issued for use', '-'],
   ],
+  // Modern template extras (from the reference sample). Blank cells print as Pending Verification.
+  distribution: [['Copy', 'Recipient', 'Format'], ['1', '{{client}}', 'PDF'], ['2', 'Velosi - project file', 'PDF']],
+  methodology: [['Parameter', 'Information'], ['Written procedure', ''], ['Surface preparation', ''], ['Probe selection', ''], ['Probe positioning', ''], ['Scan coverage', ''], ['Reference arrangement', ''], ['Signal evaluation', ''], ['Personnel', '']],
+  personnel: [['Name', 'Role', 'Scheme', 'Level', 'Cert. No.', 'Expiry']],
+  calRecords: [['Record', 'Reference', 'Status'], ['Instrument calibration certificate', '', ''], ['Reference block certificates', '', ''], ['Sensitivity verification log', '', '']],
   summaryTitle: '{{client}} – ({{platform}})',
 };
 
@@ -101,6 +114,10 @@ export const DEFAULT_PR_TEXT = {
   headerTitle: 'PRELIMINARY REPORT ( {{platform}} PLATFORM )',
   summary: 'A total of {{total}} pipe supports were screened using Corrosion Under Pipe Support (CUPS) technique at {{platform}} between {{startDate}} and {{endDate}}. {{indications}} pipe supports show wall-loss indications ({{minor}} Minor, {{major}} Major, {{severe}} Severe) and {{restricted}} pipe supports had restricted scan areas. These results are preliminary and subject to verification in the Final Inspection Report.',
 };
+
+// Equipment register printed in the Modern FR (Item | Brand | Model | Serial No.).
+export const EQUIPMENT_HEAD = ['Item', 'Brand', 'Model', 'Serial No.'];
+export const defaultEquipment = () => [EQUIPMENT_HEAD, ['CUPS unit', '', '', ''], ['Probe', '', '', ''], ['Encoder', '', '', '']];
 
 export function newProject() {
   const now = new Date().toISOString();
@@ -125,12 +142,26 @@ export function newProject() {
     finalApproval: { approved: false, by: '', date: '', hash: '' },
     photos: [],
     files: [],
+    isonic: [], // ISONIC .fmp files with the operator's interpretation
     text: { pr: JSON.parse(JSON.stringify(DEFAULT_PR_TEXT)), fr: JSON.parse(JSON.stringify(DEFAULT_FR_TEXT)) },
-    sections: { pr: { hidden: ['summary'] }, fr: { hidden: [] } },
+    sections: { pr: { hidden: ['summary'] }, fr: { hidden: ['revision'] } }, // revision page off by default (user request)
+    revisionPageOff: true,
     options: { frRestrictedLast: true, frScanOnOwnPage: true, template: 'modern' },
     generated: [],
   };
 }
+
+// Standard remarks offered in the Results Table (free text still allowed).
+export const REMARK_OPTIONS = [
+  'Slightly / Noise Indication',
+  'Minor Indication',
+  'Major Indication',
+  'Severe Indication',
+  'No wall degradation was detected.',
+  'CUPS cannot be done due to scanning probe access limited',
+  'Restricted scan area',
+  'Not inspected - no access',
+];
 
 export const emptyPrelim = () => ({ status: 'Completed', measuredThk: '', probe: '', surface: '', wallLoss: '', resultText: '', classReported: '', classOverride: '', remarks: '', verified: false, source: 'manual', manual: [] });
 export const emptyFinal = () => ({ status: 'Completed', nominalWT: '', remainingWT: '', refBasis: 'nominal', refWT: '', wallLoss: '', wallLossSource: '', resultText: '', classReported: '', classOverride: '', remarks: '', surface: '', verified: false, verifiedNote: '', source: 'manual', manual: [] });
@@ -220,7 +251,18 @@ export function createFinalFromPrelim(p) {
   for (const pt of p.points) {
     if (p.final[pt.id]) continue;
     const pr = p.prelim[pt.id] || {};
-    p.final[pt.id] = { ...emptyFinal(), status: pr.status || 'Completed', surface: pr.surface || '', source: 'carried from preliminary (identification only)' };
+    // nominal WT typed in the ISONIC viewer is a final-dataset value, so it carries over
+    const nom = [...(p.isonic || [])].filter((e) => e.pointId === pt.id && e.interp && String(e.interp.nominalWT || '').trim()).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0];
+    p.final[pt.id] = { ...emptyFinal(), status: pr.status || 'Completed', surface: pr.surface || '', nominalWT: nom ? String(nom.interp.nominalWT).trim() : '', source: 'carried from preliminary (identification only)' };
+    // The operator's own ISONIC interpretation (not the preliminary table) fills the final result
+    // so a Final Report can be produced straight away (user 2026-12-16). Still unverified.
+    const iso = (p.isonic || []).filter((e) => e.pointId === pt.id && e.interp);
+    if (iso.length) {
+      const wls = iso.filter((e) => (e.interp.status || 'Completed') === 'Completed').map((e) => parseFloat(String(e.interp.wallLoss || '').replace('%', ''))).filter(Number.isFinite);
+      const lab = iso.map((e) => String(e.interp.label || '').trim()).filter(Boolean);
+      const thk = iso.map((e) => String(e.interp.measuredThk || '').trim()).find(Boolean) || '';
+      Object.assign(p.final[pt.id], { remainingWT: thk, wallLoss: wls.length ? String(Math.max(...wls)) : '', wallLossSource: wls.length ? 'ISONIC interpretation' : '', resultText: lab.join('; '), source: 'ISONIC Viewer' });
+    }
   }
   p.finalCreated = true;
   p.finalApproval = { approved: false, by: '', date: '', hash: '' };

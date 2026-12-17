@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Card, Badge } from './ui.jsx';
 import { runQC } from '../lib/qc.js';
 
-const GOTO = { info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'compare', approval: 'compare', photos: 'photos', photoAssign: 'photos' };
+const GOTO = { info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'data', approval: 'data', photos: 'photos', photoAssign: 'photos' };
 
 export default function QCPanel({ project: p, setView }) {
   const [type, setType] = useState(p.finalCreated && p.activeType === 'FR' ? 'FR' : 'PR');
@@ -27,7 +27,7 @@ export default function QCPanel({ project: p, setView }) {
         <button className={`stat ok ${show === 'pass' ? 'sel' : ''}`} onClick={() => setShow(show === 'pass' ? 'all' : 'pass')}><div className="stat-v">{qc.passed}</div><div className="stat-l">Checks passed</div></button>
         <button className={`stat warn ${show === 'warning' ? 'sel' : ''}`} onClick={() => setShow(show === 'warning' ? 'all' : 'warning')}><div className="stat-v">{qc.warnings}</div><div className="stat-l">Warnings</div></button>
         <button className={`stat err ${show === 'error' ? 'sel' : ''}`} onClick={() => setShow(show === 'error' ? 'all' : 'error')}><div className="stat-v">{qc.errors}</div><div className="stat-l">Errors requiring correction</div></button>
-        <div className={`stat ${qc.errors ? 'err' : 'ok'}`}><div className="stat-v">{qc.errors ? 'DRAFT only' : 'Ready'}</div><div className="stat-l">{type} issue status</div></div>
+        <div className={`stat ${qc.errors ? 'err' : qc.warnings ? 'warn' : 'ok'}`}><div className="stat-v">{qc.errors ? 'DRAFT only' : qc.warnings ? 'Ready with warnings' : 'Ready'}</div><div className="stat-l">{type} issue status{!qc.errors && qc.warnings ? ` - review ${qc.warnings} warning(s) before issuing` : ''}</div></div>
       </div>
       {Object.entries(groups).sort((a, b) => order.indexOf(worst(a[1])) - order.indexOf(worst(b[1]))).map(([check, list]) => (
         <Card key={check} title={<span>{icon(worst(list))} {label[check] || check}</span>} actions={GOTO[check] && worst(list) !== 'pass' && <button className="btn small" onClick={() => setView(GOTO[check])}>Fix →</button>}>

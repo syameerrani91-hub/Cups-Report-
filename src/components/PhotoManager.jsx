@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Thumb, FileButton, Modal, useBlobUrl } from './ui.jsx';
-import { PHOTO_CATEGORIES, catLabel, uid } from '../lib/model.js';
+import { PHOTO_CATEGORIES, SLOT_CATEGORIES, catLabel, uid } from '../lib/model.js';
 import { putBlob, deleteBlob, getBlob } from '../lib/db.js';
+import { arrange, pathOf, byName } from '../lib/photoArrange.js';
 import { sha256, inferPoint, inferCategory, imageSize, drawAnnotations, loadImage, parseIsonicName, DIRECTIONS, dirLabel } from '../lib/images.js';
 
 export default function PhotoManager({ project: p, update, toast }) {
@@ -15,21 +16,48 @@ export default function PhotoManager({ project: p, update, toast }) {
     let added = 0, dup = 0;
     const hashes = new Set(p.photos.map((x) => x.hash));
     const newPhotos = [];
-    for (const f of files) {
-      if (!/^image\//.test(f.type)) continue;
+    const imgs = files.filter((f) => /^image\//.test(f.type)).sort(byName);
+    // site photographs: find the pipe support from folder / file name, then fill its slots in shot order
+    const plan = kind === 'photo' ? arrange(imgs.map((f) => ({ path: pathOf(f) })), p.points, p.photos) : null;
+    for (const [i, f] of imgs.entries()) {
       const hash = await sha256(f);
       if (hashes.has(hash)) { dup++; continue; }
       hashes.add(hash);
       const blobId = uid('blob'); await putBlob(blobId, f);
       const { width, height } = await imageSize(f).catch(() => ({}));
       const k = kind || (inferCategory(f.name) === 'scan' ? 'scan' : 'photo');
-      const ip = inferPoint(f.name, p.points);
-      const cat = k === 'scan' ? 'scan' : inferCategory(f.name) || '';
-      newPhotos.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: k, width, height, pointId: ip?.id || null, category: cat || (ip ? 'general' : ''), caption: catLabel(cat || (ip ? 'general' : '')) || '', order: Date.now() + added, annotations: [], direction: parseIsonicName(f.name).direction, assignSource: ip ? 'filename' : '', confirmed: false, uploadedAt: new Date().toISOString() });
+      let pointId, cat, src;
+      if (plan) ({ pointId, category: cat, source: src } = plan[i]);
+      else { const ip = inferPoint(pathOf(f), p.points); pointId = ip?.id || null; cat = k === 'scan' ? 'scan' : inferCategory(f.name) || (ip ? 'general' : ''); src = ip ? 'filename' : ''; }
+      newPhotos.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: k, width, height, pointId, category: cat, caption: catLabel(cat) || '', order: Date.now() + added, annotations: [], direction: parseIsonicName(f.name).direction, assignSource: src, confirmed: false, uploadedAt: new Date().toISOString() });
       added++;
     }
     update((d) => { d.photos.push(...newPhotos); });
-    toast(`${added} image(s) added${dup ? `, ${dup} duplicate(s) skipped` : ''}`);
+    const placed = newPhotos.filter((x) => x.pointId).length;
+    toast(`${added} image(s) added${placed ? `, ${placed} placed on their pipe support (please confirm)` : ''}${added - placed ? `, ${added - placed} in the library to assign` : ''}${dup ? `, ${dup} duplicate(s) skipped` : ''}`);
+  };
+
+  // Files dropped (or chosen) straight onto a slot: placed there and confirmed. A single-photo
+  // slot (General / Close) keeps only the new photo - the old one goes back to the library.
+  const dropFiles = async (files, pointId, cat, multi) => {
+    const imgs = [...files].filter((f) => /^image\//.test(f.type)).sort(byName);
+    if (!imgs.length) return toast('Only image files can go in a photo slot', 'error');
+    const use = multi ? imgs : imgs.slice(0, 1);
+    const fresh = []; const reuse = [];
+    for (const [i, f] of use.entries()) {
+      const hash = await sha256(f);
+      const old = p.photos.find((x) => x.hash === hash) || fresh.find((x) => x.hash === hash);
+      if (old) { reuse.push(old.id); continue; }
+      const blobId = uid('blob'); await putBlob(blobId, f);
+      const { width, height } = await imageSize(f).catch(() => ({}));
+      fresh.push({ id: uid('ph'), blobId, hash, fileName: f.name, kind: cat === 'scan' ? 'scan' : 'photo', width, height, pointId, category: cat, caption: catLabel(cat), order: Date.now() + i, annotations: [], direction: parseIsonicName(f.name).direction, assignSource: 'manual', confirmed: true, uploadedAt: new Date().toISOString() });
+    }
+    update((d) => {
+      if (!multi) d.photos.forEach((x) => { if (x.pointId === pointId && x.category === cat) { x.pointId = null; x.category = ''; x.confirmed = false; } });
+      for (const id of reuse) { const x = d.photos.find((y) => y.id === id); Object.assign(x, { pointId, category: cat, assignSource: 'manual', confirmed: true, order: Date.now() }); if (!x.caption || PHOTO_CATEGORIES.some((c) => c.label === x.caption)) x.caption = catLabel(cat); if (cat === 'scan') x.kind = 'scan'; }
+      d.photos.push(...fresh);
+    });
+    toast(`${catLabel(cat)}: ${use.length} image(s) placed${imgs.length > use.length ? ` (only the first is used here)` : ''}`);
   };
 
   const assign = (photoId, pointId, category) => update((d) => {
@@ -85,9 +113,10 @@ export default function PhotoManager({ project: p, update, toast }) {
   return (
     <div className="page wide">
       <div className="page-head">
-        <div><h1>Photos & CUPS Scans</h1><p className="muted">Drag images from the library onto a photo slot, or use the selectors. The report layout below mirrors the Final Report page for the selected pipe support.</p></div>
+        <div><h1>Photos & CUPS Scans</h1><p className="muted">Upload a folder per joint (folder named by line no. and PS, e.g. <code>50-PL-04522 PS-1</code>) and the photos are placed automatically: the first one taken goes to General View, the next to Close View. A keyword in the file name (general / close) overrides the order. Extra photos stay in the library. Check and confirm; drag to correct.</p></div>
         <div className="row gap">
           <FileButton multiple accept="image/*" onFiles={(f) => upload(f, 'photo')}>Upload photographs</FileButton>
+          <FileButton directory multiple onFiles={(f) => upload(f, 'photo')} className="btn primary">Upload photo folders</FileButton>
           <FileButton multiple accept="image/*" onFiles={(f) => upload(f, 'scan')}>Upload CUPS scans</FileButton>
           <button className="btn" onClick={autoAssign}>Auto-assign from file names</button>
         </div>
@@ -112,13 +141,18 @@ export default function PhotoManager({ project: p, update, toast }) {
         <div className="pl-board">
           {pt ? (
             <Card title={`Report layout: ${pt.lineNo} / ${pt.point}`} actions={<button className="btn small" onClick={confirmAll}>Confirm all assignments</button>}>
+              {/* same order as the report sheet: CUPS scan on top, then General View | Close View */}
+              <div className="slot-row one scan"><Slot cat="scan" pt={pt} big multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview, dropFiles }} /></div>
               <div className="slot-row two">
-                <Slot cat="general" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} />
-                <Slot cat="bottom" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} />
+                <Slot cat="general" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview, dropFiles }} />
+                <Slot cat="access" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview, dropFiles }} />
               </div>
-              <div className="slot-row one"><Slot cat="access" pt={pt} {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
-              <div className="slot-row two"><Slot cat="additional" pt={pt} multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
-              <div className="slot-row one"><Slot cat="scan" pt={pt} big multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview }} /></div>
+              {['bottom', 'additional'].some((c) => p.photos.some((x) => x.pointId === pt.id && x.category === c)) && (
+                <div className="slot-row two legacy">
+                  <div className="small muted" style={{ gridColumn: '1 / -1' }}>Older photo slots (not printed in the report) - drag a photo to General or Close View, or unassign it.</div>
+                  {['bottom', 'additional'].filter((c) => p.photos.some((x) => x.pointId === pt.id && x.category === c)).map((c) => <Slot key={c} cat={c} pt={pt} multi {...{ p, assign, patch, remove, replace, setAnnot, setPreview, dropFiles }} />)}
+                </div>
+              )}
             </Card>
           ) : <div className="empty">Select an inspection point.</div>}
         </div>
@@ -140,7 +174,7 @@ export default function PhotoManager({ project: p, update, toast }) {
                 </select>
                 <select value={ph.category || ''} onChange={(e) => assign(ph.id, ph.pointId, e.target.value)} disabled={!ph.pointId}>
                   <option value="">— slot —</option>
-                  {PHOTO_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+                  {SLOT_CATEGORIES.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
                 </select>
                 <div className="row gap">
                   {ph.pointId && !ph.confirmed && <button className="btn tiny primary" onClick={() => patch(ph.id, (x) => { x.confirmed = true; })}>Confirm</button>}
@@ -162,7 +196,7 @@ function FullImage({ blobId }) { const url = useBlobUrl(blobId); return url ? <i
 
 const dirRank = (ph) => (ph.direction === 'upstream' ? 0 : ph.direction === 'downstream' ? 1 : 2);
 
-function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview, multi, big }) {
+function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview, dropFiles, multi, big }) {
   const [over, setOver] = useState(false);
   const photos = p.photos.filter((x) => x.pointId === pt.id && x.category === cat).sort((a, b) => (cat === 'scan' ? dirRank(a) - dirRank(b) : 0) || (a.order || 0) - (b.order || 0));
   const rec = p.final[pt.id] || p.prelim[pt.id];
@@ -174,9 +208,9 @@ function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview
     patch(photos[i].id, (x) => { x.order = b; }); patch(photos[j].id, (x) => { x.order = a === b ? b + 1 : a; });
   };
   return (
-    <div className={`slot ${over ? 'over' : ''} ${big ? 'big' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData('photo'); if (id) assign(id, pt.id, cat); }}>
+    <div className={`slot ${over ? 'over' : ''} ${big ? 'big' : ''}`} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={(e) => { e.preventDefault(); setOver(false); const id = e.dataTransfer.getData('photo'); if (id) assign(id, pt.id, cat); else if (e.dataTransfer.files?.length) dropFiles(e.dataTransfer.files, pt.id, cat, multi); }}>
       <div className="slot-head"><b>{catLabel(cat)}</b>{required && !photos.length && <Badge kind="red">missing</Badge>}{photos.length > 1 && !multi && <Badge kind="amber">{photos.length} images</Badge>}</div>
-      {!photos.length && <div className="slot-empty">{required ? 'PHOTO MISSING - drop an image here' : 'Optional - drop an image here'}</div>}
+      {!photos.length && <FileButton className="slot-empty" accept="image/*" multiple={!!multi} onFiles={(f) => dropFiles(f, pt.id, cat, multi)}><b>{required ? 'Photo missing' : 'Optional'}</b><span>Drag a photo here from your computer, or click to choose</span></FileButton>}
       <div className={multi ? 'slot-multi' : ''}>
         {photos.map((ph) => (
           <div key={ph.id} className="slot-photo" draggable onDragStart={(e) => e.dataTransfer.setData('photo', ph.id)}>

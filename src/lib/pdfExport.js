@@ -1,5 +1,9 @@
 // Renders the report model to PDF with pdfmake (fully client-side).
-import { tint as shade } from './color.js';
+import { tint as shade, accent as accentOf } from './color.js';
+const sgAccent = (fill) => {
+  const n = parseInt(String(fill || '').replace('#', ''), 16); const c = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  return Math.max(...c) - Math.min(...c) < 12 ? '#8C94A3' : accentOf(fill); // near-grey fills (restricted, pending) stay grey
+};
 let pdfMakePromise = null;
 async function getPdfMake() {
   if (!pdfMakePromise) {
@@ -40,11 +44,7 @@ export function buildDocDefinition(model) {
     pageMargins: margins,
     info: { title: `${model.headerTitle} ${model.reportNo || ''}`.trim(), subject: 'CUPS Inspection Report', creator: 'CUPS Inspection Report Studio' },
     defaultStyle: { font: 'Roboto', fontSize: 10, color: '#000' },
-    background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: [
-      { type: 'rect', x: 0, y: 0, w: size.width, h: 18, color: NAVY },
-      { type: 'rect', x: 0, y: 18, w: size.width, h: 4, color: ACCENT },
-      { type: 'rect', x: 0, y: size.height - 30, w: size.width, h: 30, color: NAVY },
-    ] } : null),
+    background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: coverBackground(model.sections[0].blocks[0].coverStyle, size, model.sections[0].blocks[0].coverTint) } : null),
     watermark: model.draft ? { text: 'DRAFT', color: '#C00000', opacity: 0.07, bold: true } : undefined,
     header: (page, count, size) => {
       if (hasCover && page === 1) return null;
@@ -70,14 +70,23 @@ export function buildDocDefinition(model) {
 }
 
 function modernHeader(model, pageW) {
-  const logo = (l, align) => (l ? { image: l.dataUrl, fit: [95, 36], alignment: align } : { text: '' });
-  return { margin: [45, 24, 45, 0], stack: [
+  // Client logo left, contractor (Velosi) logo right, title centred. Empty logo
+  // zones show a faint placeholder on drafts only, so issued reports stay clean.
+  const W = pageW - 90, LW = 120, LH = 40;
+  const zone = (l, align, name) => (l
+    ? { image: l.dataUrl, fit: [LW, LH], alignment: align }
+    : model.draft
+      ? { table: { widths: [LW - 8], body: [[{ text: name, fontSize: 6.5, bold: true, color: '#A7AFBD', characterSpacing: 0.6, alignment: 'center', margin: [0, 13, 0, 13] }]] }, layout: { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#D0D5DD', vLineColor: () => '#D0D5DD', hLineStyle: () => ({ dash: { length: 3 } }), vLineStyle: () => ({ dash: { length: 3 } }) } }
+      : { text: '' });
+  return { margin: [45, 20, 45, 0], stack: [
     { columns: [
-      { width: 110, stack: [logo(model.logos.client, 'left')] },
-      { width: '*', stack: [{ text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 6, 0, 0] }, { text: model.reportNo || '', fontSize: 8, color: '#667085', alignment: 'center', margin: [0, 2, 0, 0] }] },
-      { width: 110, stack: [logo(model.logos.contractor, 'right')] },
-    ] },
-    { canvas: [{ type: 'rect', x: 0, y: 8, w: pageW - 90, h: 2.5, color: NAVY }, { type: 'rect', x: 0, y: 10.5, w: 90, h: 2.5, color: ACCENT }] },
+      { width: LW, stack: [zone(model.logos.client, 'left', 'CLIENT LOGO')] },
+      { width: '*', stack: [
+        { text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 12, 0, 0] },
+      ] },
+      { width: LW, stack: [zone(model.logos.contractor, 'right', 'VELOSI LOGO')] },
+    ], columnGap: 10 },
+    { canvas: [{ type: 'rect', x: 0, y: 9, w: W, h: 1.6, color: NAVY }, { type: 'rect', x: 0, y: 10.6, w: 70, h: 2.2, color: ACCENT }, { type: 'rect', x: W - 70, y: 10.6, w: 70, h: 2.2, color: ACCENT }] },
   ] };
 }
 
@@ -104,7 +113,26 @@ function cellNode(c, size, align) {
   if (c.fill) n.fillColor = c.fill;
   if (c.colSpan) n.colSpan = c.colSpan;
   n.margin = [1, 3, 1, 3];
-  return n;
+  if (!c.pill && !c.bar && !c.sub) return n;
+  const fs = n.fontSize;
+  const out = { stack: [], margin: c.inset ? [c.inset, 3, 1, 3] : n.margin, alignment: n.alignment };
+  if (c.fill) out.fillColor = c.fill;
+  if (c.colSpan) out.colSpan = c.colSpan;
+  delete n.fillColor; delete n.colSpan; n.margin = [0, 0, 0, 0];
+  if (c.pill) {
+    // rounded soft pill behind the label
+    const pf = fs - 0.5, w = String(c.text).length * pf * 0.56 + 12, h = pf + 6;
+    out.stack.push({ canvas: [{ type: 'rect', x: 0, y: 0, w, h, r: h / 2, color: c.pill.bg }] });
+    out.stack.push({ text: c.text, bold: true, fontSize: pf, color: c.pill.fg, alignment: 'left', relativePosition: { x: 6, y: -h + 2.4 } });
+  } else out.stack.push(n);
+  if (c.bar) {
+    const W = 42, a = Math.max(0, Math.min(100, +c.bar.from || 0)), z = Math.max(a, Math.min(100, +c.bar.to || 0));
+    const shapes = [{ type: 'rect', x: 0, y: 0, w: W, h: 4, r: 2, color: '#EAECF0' }, { type: 'rect', x: (W * a) / 100, y: 0, w: Math.max(2, (W * (z - a)) / 100), h: 4, r: 2, color: c.bar.color }];
+    for (const m of c.bar.marks || []) shapes.push({ type: 'line', x1: (W * m) / 100, y1: -1.5, x2: (W * m) / 100, y2: 5.5, lineWidth: 0.6, lineColor: '#98A2B3' });
+    out.stack.push({ canvas: shapes, margin: [0, 2.5, 0, 0] });
+  }
+  if (c.sub) out.stack.push({ text: c.sub, fontSize: c.subSize || fs - 1, color: '#667085', margin: [0, 1, 0, 0] });
+  return out;
 }
 
 function table(b, avail) {
@@ -112,6 +140,16 @@ function table(b, avail) {
   const sum = b.widths.reduce((a, x) => a + x, 0);
   const widths = b.widths.map((x) => (x / sum) * total - 6.75);
   const size = b.size || 9;
+  if (b.style === 'ledger') {
+    // clean ledger: light header with a navy rule, hairline row dividers, no vertical lines
+    const header = (b.header || []).map((r) => r.map((c) => ({ ...cellNode({ ...c, text: String(c.text || '').toUpperCase(), bold: true, color: '#475467', size: 6.8 }, size, c.align || 'left'), fillColor: '#F5F7FA', characterSpacing: 0.3, margin: [1, 3, 1, 3] })));
+    const body = (b.body || []).map((r) => r.map((c) => cellNode(c, size, b.align || 'left')));
+    const hr = header.length;
+    return {
+      table: { widths, headerRows: hr, dontBreakRows: true, keepWithHeaderRows: 1, body: [...header, ...body] },
+      layout: { hLineWidth: (i, node) => (i === 0 ? 0 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0, paddingTop: () => (b.tight ? 2.2 : 3.5), paddingBottom: () => (b.tight ? 1.8 : 3), paddingLeft: () => 4.5, paddingRight: () => 4.5 },
+    };
+  }
   const navyHead = (c) => (MOD && (!c.fill || c.fill === '#D9D9D9') ? { ...c, fill: NAVY, color: '#FFFFFF', bold: true } : c);
   const header = (b.header || []).map((r) => r.map((c) => cellNode(navyHead(c), size, 'center')));
   const body = (b.body || []).map((r, ri) => r.map((c) => cellNode(MOD && !c.fill && ri % 2 === 1 ? { ...c, fill: '#F4F6FA' } : c, size, b.align || 'left')));
@@ -135,7 +173,7 @@ function photoCell(it, w, h) {
 function block(b, avail, model, topMargin) {
   switch (b.t) {
     case 'cover': return cover(b, avail, topMargin);
-    case 'heading': if (MOD) return { stack: [{ text: b.text.replace(/\s{2,}/g, '  '), id: b.id, bold: true, fontSize: 13, color: NAVY }, { canvas: [{ type: 'rect', x: 0, y: 3, w: 36, h: 2.5, color: ACCENT }] }], alignment: b.center ? 'center' : 'left', margin: [0, 8, 0, 10] }; return { text: b.text, id: b.id, bold: true, fontSize: 11, decoration: b.underline ? 'underline' : undefined, alignment: b.center ? 'center' : 'left', margin: [b.center ? 0 : 8, 6, 0, 8] };
+    case 'heading': if (MOD) return { stack: [{ text: b.text.replace(/\s{2,}/g, '  '), id: b.id, bold: true, fontSize: 13, color: NAVY }, ...(b.center ? [] : [{ canvas: [{ type: 'rect', x: 0, y: 3, w: 36, h: 2.5, color: ACCENT }] }])], alignment: b.center ? 'center' : 'left', margin: [0, 8, 0, b.center ? 12 : 10] }; return { text: b.text, id: b.id, bold: true, fontSize: 11, decoration: b.underline ? 'underline' : undefined, alignment: b.center ? 'center' : 'left', margin: [b.center ? 0 : 8, 6, 0, 8] };
     case 'subheading': return { text: b.text.toUpperCase(), bold: true, fontSize: 9.5, color: NAVY, characterSpacing: 0.6, margin: [0, 10, 0, 6] };
     case 'pagebreak': return { text: '', pageBreak: 'after' };
     case 'group': return { stack: b.blocks.map((x) => block(x, avail, model, topMargin)), unbreakable: true };
@@ -143,7 +181,18 @@ function block(b, avail, model, topMargin) {
     case 'kpis': {
       const n = b.items.length;
       if (b.compact) return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ columns: [{ width: 'auto', text: String(k.value), fontSize: 13, bold: true, color: k.color }, { width: '*', text: k.label, fontSize: 7, color: k.color, margin: [5, 3, 0, 0] }], fillColor: k.fill, margin: [6, 3, 4, 3] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
-      return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ stack: [{ text: String(k.value), fontSize: 20, bold: true, color: k.color }, { text: k.label, fontSize: 7.5, color: k.color, margin: [0, 2, 0, 0] }], fillColor: k.fill, alignment: 'center', margin: [2, 6, 2, 6] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
+      // Slim summary strip: one bordered row; each cell = coloured marker, number, label.
+      const cells = b.items.map((k) => {
+        const ac = k.hero ? NAVY : (k.accent || k.color);
+        return { columns: [
+          { width: 3, canvas: [{ type: 'rect', x: 0, y: 1, w: 3, h: 26, r: 1.5, color: ac }] },
+          { width: '*', stack: [
+            { text: [{ text: String(k.value), fontSize: 15, bold: true, color: k.hero ? NAVY : shade(ac, -0.1) }, k.hero ? { text: '' } : { text: `  ${k.pct ?? 0}%`, fontSize: 7, color: '#98A2B3' }] },
+            { text: k.label, fontSize: 7, color: '#475467', margin: [0, 1, 0, 0] },
+          ], margin: [6, 0, 0, 0] },
+        ], margin: [8, 6, 4, 6] };
+      });
+      return { table: { widths: Array(n).fill('*'), body: [cells] }, layout: { hLineWidth: () => 0.6, vLineWidth: (i) => (i === 0 || i === n ? 0.6 : 0.4), hLineColor: () => '#D0D5DD', vLineColor: () => '#E4E7EC', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 0, 0, 6], unbreakable: true };
     }
     case 'bar': {
       const total = Math.max(1, b.segments.reduce((a, x) => a + x.value, 0));
@@ -151,8 +200,8 @@ function block(b, avail, model, topMargin) {
       const rects = b.segments.map((sg) => { const w = (sg.value / total) * avail; const r = { type: 'rect', x, y: 0, w, h: 16, color: sg.fill }; x += w; return r; });
       return { stack: [
         { text: 'DISTRIBUTION OF RESULTS', bold: true, fontSize: b.compact ? 7 : 8, color: '#667085', margin: [0, 0, 0, b.compact ? 2 : 4] },
-        { canvas: rects.map((r) => ({ ...r, h: b.compact ? 7 : 12 })) },
-        { margin: [0, b.compact ? 3 : 6, 0, 0], fontSize: b.compact ? 7 : 8, columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 9, canvas: [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] }, { width: 'auto', text: `${sg.label} (${sg.value})`, fontSize: 8, margin: [2, 0, 12, 0] }] })) },
+        { canvas: b.compact ? rects.map((r) => ({ ...r, h: 7 })) : rects.map((r, i) => ({ ...r, h: 14, color: sgAccent(b.segments[i].fill), r: 0 })) },
+        { margin: [0, b.compact ? 3 : 7, 0, 0], fontSize: b.compact ? 7 : 8, columns: b.segments.map((sg) => ({ width: 'auto', columns: [{ width: 10, canvas: b.compact ? [{ type: 'rect', x: 0, y: 1.5, w: 8, h: 8, color: sg.fill, lineColor: '#999', lineWidth: 0.3 }] : [{ type: 'ellipse', x: 4, y: 5.5, r1: 4, r2: 4, color: sgAccent(sg.fill) }] }, { width: 'auto', text: [{ text: sg.label }, { text: `  ${sg.value}`, bold: true }], fontSize: 8, color: '#344054', margin: [2, 0, 14, 0] }] })) },
       ] };
     }
     case 'legendCards': return legendCards(b, avail);
@@ -174,8 +223,42 @@ function block(b, avail, model, topMargin) {
       const width = t.table.widths.reduce((a, x) => a + x + 6.75, 0);
       return center(t, width, avail);
     }
+    case 'psTitle': return { stack: [
+      { columns: [
+        { width: 'auto', table: { body: [[{ text: String(b.no).padStart(2, '0'), bold: true, fontSize: 15, color: '#FFFFFF', fillColor: NAVY, margin: [7, 3, 7, 3] }]] }, layout: 'noBorders' },
+        { width: '*', stack: [{ text: b.title, bold: true, fontSize: 14, color: NAVY }, { text: b.sub || ' ', fontSize: 8.5, color: '#667085', margin: [0, 2, 0, 0] }], margin: [10, 0, 0, 0] },
+        { width: 'auto', text: `Pipe support ${b.no} of ${b.of}`, fontSize: 8, color: '#667085', margin: [0, 4, 0, 0] },
+      ] },
+    ], margin: [0, 0, 0, 10] };
+    case 'scanRow': {
+      // one scan: bigger and centred (user request); two scans: side by side
+      const one = b.items.length === 1, gap = 10, cw = one ? avail * 0.56 : (avail - gap) / 2, fitH = one ? 205 : 185;
+      const cell = (it) => {
+        const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
+        const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };
+        if (it.missing) return { stack: [head, { table: { widths: [cw - 8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 10 }, { text: 'Pending Verification', fontSize: 8, color: '#C00000', margin: [0, 4, 0, 0] }], alignment: 'center', margin: [0, 90, 0, 90], fillColor: '#FFF4F4' }]] }, layout: MLINE }] };
+        return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, width: Math.min(cw - 16, fitH * ((it.img.width || 4) / (it.img.height || 3))), alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
+      };
+      const cols = b.items.map((it) => ({ width: cw, ...cell(it) }));
+      if (one) { cols[0].stack[0].alignment = 'center'; return { columns: [cols[0]], unbreakable: true, margin: [(avail - cw) / 2, 0, 0, 8] }; }
+      return { columns: cols, columnGap: gap, unbreakable: true, margin: [0, 0, 0, 8] };
+    }
     case 'photos': {
       const out = [];
+      if (b.small) {
+        const gap = 8;
+        for (const row of b.rows) {
+          const n = b.cols || Math.max(3, row.length), cw = (avail - gap * (n - 1)) / n, h = n === 2 ? 100 : n > 3 ? 92 : 120;
+          const cols = row.map((it) => ({ width: cw, stack: [
+            { table: { widths: [cw - 8], body: [[it.missing
+              ? { stack: [{ text: 'PHOTO MISSING', bold: true, color: '#C00000', fontSize: 9 }, { text: 'Pending Verification', color: '#C00000', fontSize: 7.5, margin: [0, 3, 0, 0] }], alignment: 'center', margin: [0, h / 2 - 12, 0, h / 2 - 12], fillColor: '#FFF4F4' }
+              : { image: it.img.dataUrl, fit: [cw - 14, h], alignment: 'center', margin: [0, 3, 0, 3] }]] }, layout: MLINE },
+            { text: it.caption, fontSize: 8, bold: true, color: NAVY, alignment: 'center', margin: [0, 4, 0, 0] },
+          ] }));
+          out.push({ columns: cols, columnGap: gap, unbreakable: true, margin: [0, 0, 0, 10] });
+        }
+        return { stack: out };
+      }
       for (const row of b.rows) {
         const two = row.length === 2;
         const cw = two ? avail * 0.48 : avail * 0.54;
@@ -265,32 +348,263 @@ function legendCards(b, avail) {
 }
 
 function modernCover(b, avail) {
-  const logo = (l, align) => (l ? { image: l.dataUrl, fit: [170, 70], alignment: align } : { text: '' });
   const s = b.signers;
   const sig = (x) => (x.img ? { image: x.img.dataUrl, fit: [90, 30], alignment: 'center' } : { text: ' ', margin: [0, 10, 0, 10] });
   const w4 = [avail * 0.19, avail * 0.27, avail * 0.27, avail * 0.27].map((x) => x - 8);
   const headCell = (t) => ({ text: t, bold: true, color: '#FFFFFF', fillColor: NAVY, alignment: 'center', margin: [0, 4, 0, 4] });
   const lab = (t) => ({ text: t, bold: true, color: NAVY, fillColor: '#EEF2F8', margin: [4, 5, 4, 5] });
   const val = (t) => ({ text: t || '', alignment: 'center', margin: [0, 5, 0, 5] });
+  // Cover v13 (user 2026-12-17 "buat lagi menarik, nampak modern"): full navy hero with an
+  // A-scan style signal trace, logos in one white card, big title, report-no chip,
+  // project details as tiles, then the approval block.
+  const half = avail / 2;
+  // white chip that hugs the logo (no spare white around it - user 2026-12-17)
+  const logo = (l, name, ph, right) => {
+    const P = 7;
+    let iw = 120, ih = 34;
+    if (l) { const k = Math.min(160 / (l.width || 160), 46 / (l.height || 46)); iw = (l.width || 160) * k; ih = (l.height || 46) * k; }
+    const cw = iw + P * 2, ch = ih + P * 2, x0 = right ? half - cw : 0;
+    const inner = l ? { image: l.dataUrl, width: iw, height: ih, relativePosition: { x: x0 + P, y: -ch + P } }
+      : { text: b.draft || !name ? `${ph} LOGO` : name, width: cw, alignment: 'center', fontSize: b.draft || !name ? 6.5 : 11, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, relativePosition: { x: x0, y: -ch / 2 - 5 } };
+    return { width: half, stack: [{ canvas: [{ type: 'rect', x: x0, y: 0, w: cw, h: ch, r: 5, color: '#FFFFFF' }] }, inner] };
+  };
+  const eyebrow = [b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] : '', 'CUPS INSPECTION'].filter(Boolean).join('   ·   ');
+  const repNo = (b.info.find(([k]) => k === 'Report No.') || [])[1] || '';
+  const tiles = b.info.filter(([k]) => k !== 'Report No.' && k !== 'Inspection Contractor'); // no contractor on any cover (user 2026-12-17)
+  const tile = ([k, v]) => ({ stack: [
+    { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9 },
+    { text: v || '-', fontSize: 10, bold: true, color: NAVY, margin: [0, 4, 0, 0] },
+  ], margin: [9, 7, 6, 7] });
+  const rows = []; for (let r = 0; r < tiles.length; r += 3) rows.push([0, 1, 2].map((c) => (tiles[r + c] ? tile(tiles[r + c]) : { text: '' })));
+  const approval = (w) => ({ table: { widths: w, body: [
+    [{ text: '', fillColor: NAVY }, headCell('Prepared'), headCell('Reviewed'), headCell('Approved')],
+    [lab('Name'), val(s.prepared.name), val(s.reviewed.name), val(s.approved.name)],
+    [lab('Position'), val(s.prepared.position), val(s.reviewed.position), val(s.approved.position)],
+    [{ ...lab('Sign'), margin: [4, 14, 4, 14] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+  ] }, layout: MLINE, unbreakable: true });
+  const titleTwo = b.modernTitle.replace(' Report', '\nReport');
+  if (b.coverStyle === 'split') {
+    // Split: navy side column with the title, white right side with logos, details and approval
+    const RX = 258, RW = A4.w - RX - 40;
+    const lg = (l, name, ph) => (l ? { image: l.dataUrl, fit: [128, 44] } : { text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, margin: [0, 14, 0, 14] });
+    const item = ([k, v]) => ({ stack: [{ text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#667085', characterSpacing: 0.9 }, { text: v || '-', fontSize: 10.5, bold: true, color: NAVY, margin: [0, 3, 0, 0] }], margin: [0, 0, 8, 18] });
+    const rw4 = [RW * 0.2, RW * 0.8 / 3, RW * 0.8 / 3, RW * 0.8 / 3].map((x) => x - 8);
+    return { stack: [
+      { absolutePosition: { x: 36, y: 70 }, columns: [{ width: 172, stack: [
+        { text: eyebrow.toUpperCase(), fontSize: 7.5, bold: true, color: '#7FB2FF', characterSpacing: 1.6, lineHeight: 1.4 },
+        { text: titleTwo, fontSize: 30, bold: true, color: '#FFFFFF', lineHeight: 1.05, margin: [0, 14, 0, 0] },
+        { canvas: [{ type: 'rect', x: 0, y: 0, w: 48, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
+        { text: b.modernSub, fontSize: 10.5, color: '#C9D6EA', margin: [0, 14, 0, 0], lineHeight: 1.25 },
+        { text: 'REPORT NO.', fontSize: 7, bold: true, color: '#7FB2FF', characterSpacing: 1.2, margin: [0, 230, 0, 4] },
+        { text: repNo, fontSize: 10.5, bold: true, color: '#FFFFFF' },
+      ] }] },
+      { absolutePosition: { x: RX, y: 54 }, columns: [{ width: RW, stack: [
+        { columns: [{ width: RW / 2, ...lg(b.clientLogo, b.clientName, 'CLIENT'), alignment: 'left' }, { width: RW / 2, ...lg(b.contractorLogo, b.contractorName, 'CONTRACTOR'), alignment: 'right' }] },
+        { canvas: [{ type: 'line', x1: 0, y1: 0, x2: RW, y2: 0, lineWidth: 0.6, lineColor: '#D0D5DD' }], margin: [0, 30, 0, 70] },
+        { text: 'PROJECT DETAILS', fontSize: 8, bold: true, color: '#3D8BFF', characterSpacing: 1.4, margin: [0, 0, 0, 14] },
+        { columns: [{ width: '*', stack: tiles.filter((_, i) => i % 2 === 0).map(item) }, { width: '*', stack: tiles.filter((_, i) => i % 2 === 1).map(item) }] },
+        { text: 'DOCUMENT APPROVAL', fontSize: 8, bold: true, color: '#3D8BFF', characterSpacing: 1.4, margin: [0, 50, 0, 8] },
+        { ...approval(rw4), fontSize: 8.5 },
+      ] }] },
+    ] };
+  }
+  if (b.coverStyle === 'formal') {
+    // Formal centred cover (user 2026-12-17 reference layout): logos, centred title block,
+    // status badge, 4-column info table, approval table. Plain white page.
+    const f = b.formal;
+    const lg = (l, name, ph, al) => (l ? { width: 200, image: l.dataUrl, fit: [150, 46], alignment: al } : { width: 200, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 11, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 14, 0, 0] });
+    const C = (t, o = {}) => ({ text: t, alignment: 'center', ...o });
+    const L = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 5, 4, 5] });
+    const V = (t) => ({ text: t || '-', fontSize: 8.5, color: '#1D2939', margin: [6, 5, 4, 5] });
+    const body = f.rows.map((r) => (r.length === 2 ? [L(r[0]), { ...V(r[1]), colSpan: 3 }, {}, {}] : [L(r[0]), V(r[1]), L(r[2]), V(r[3])]));
+    const grid = { hLineWidth: () => 0.6, vLineWidth: () => 0.6, hLineColor: () => '#98A2B3', vLineColor: () => '#98A2B3', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+    const H = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#FFFFFF', fillColor: '#0B3A6E', alignment: 'center', margin: [0, 6, 0, 6] });
+    const RL = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 6, 4, 6] });
+    const RV = (t) => ({ text: t || '', fontSize: 8.5, alignment: 'center', margin: [2, 6, 2, 6] });
+    const aw = [avail * 0.2, avail * 0.8 / 3, avail * 0.8 / 3, avail * 0.8 / 3];
+    return { stack: [
+      { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
+      { absolutePosition: { x: 45, y: 150 }, columns: [{ width: avail, stack: [
+        C(f.heading, { fontSize: 22, bold: true, color: '#101828' }),
+        { canvas: [{ type: 'rect', x: avail / 2 - 95, y: 0, w: 190, h: 2.5, color: '#0B3A6E' }], margin: [0, 16, 0, 0] },
+        C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 18, 0, 0] }),
+        C('on', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
+        C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
+        C('at', { fontSize: 10, color: '#667085', margin: [0, 12, 0, 0] }),
+        C(f.platform, { fontSize: 13, bold: true, color: '#101828', margin: [0, 12, 0, 0] }),
+        ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 12, 0, 0] })] : []),
+        // PRELIMINARY / FINAL badge removed (user 2026-12-17 "ni buang")
+        { table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid, margin: [0, 50, 0, 0] },
+        { table: { widths: aw.map((w) => w - 1.2), body: [
+          [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
+          [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
+          [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
+          [{ ...RL('Sign'), margin: [6, 16, 4, 16] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+        ] }, layout: grid, margin: [0, 44, 0, 0] },
+      ] }] },
+    ] };
+  }
+  if (b.coverStyle === 'white') {
+    // White (user 2026-12-17 "warna ni dah cantik"): white page with ultrasonic wavefront arcs,
+    // navy title; project details stacked vertically in one table (report no. first, no contractor)
+    const det = [['Report No.', repNo], ...tiles.filter(([k]) => k !== 'Inspection Contractor')];
+    const lg = (l, name, ph, al) => (l ? { width: 180, image: l.dataUrl, fit: [160, 48], alignment: al } : { width: 180, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 16, 0, 0] });
+    const dk = b.coverTint === 'navy'; // dark navy title area (user 2026-12-17 "biru gelap macam sebelum ni")
+    return { stack: [
+      { absolutePosition: { x: 45, y: 40 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
+      { absolutePosition: { x: 45, y: 160 }, columns: [{ width: avail, stack: [
+        { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: dk ? '#7FB2FF' : '#3D8BFF', characterSpacing: 2, margin: [22, 0, 0, 10] },
+        { text: titleTwo, fontSize: 38, bold: true, color: dk ? '#FFFFFF' : '#0E2140', lineHeight: 1.0, margin: [22, 0, 0, 0] },
+        { text: b.modernSub, fontSize: 12, color: dk ? '#C9D6EA' : '#475467', margin: [22, 14, 0, 0] },
+        // report information block, three layouts (user 2026-12-17: darker background, "not project details")
+        // no heading above the block (user 2026-12-17 "takyah tulis report information")
+        { text: '', margin: [0, 28, 0, 0] },
+        coverDetails(b.coverDetails || 'rows', det, avail, COVER_TINTS[b.coverTint] ? '#FFFFFF' : null, dk ? '#3D8BFF' : null),
+      ] }] },
+      { absolutePosition: { x: 45, y: 520 }, columns: [{ width: avail, stack: [
+        { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
+        { ...approval(w4), unbreakable: false, fillColor: '#FFFFFF' },
+      ] }] },
+    ] };
+  }
+  if (b.coverStyle === 'minimal') {
+    // inspection contractor not listed on the cover (user 2026-12-17)
+    const tiles4 = tiles.filter(([k]) => k !== 'Inspection Contractor');
+    // Logos on the white strip; title on the blueprint panel; details + approval on the light base
+    const lg = (l, name, ph, al) => (l ? { width: 180, image: l.dataUrl, fit: [160, 48], alignment: al } : { width: 180, text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 7 : 12, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: 1, alignment: al, margin: [0, 16, 0, 0] });
+    const tag = (t, x, y, col = '#8FB4E8') => ({ text: t, absolutePosition: { x, y }, fontSize: 6, bold: true, color: col, characterSpacing: 1 });
+    return { stack: [
+      { absolutePosition: { x: 45, y: 40 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
+      { absolutePosition: { x: 45, y: 150 }, columns: [{ width: avail, stack: [
+        { text: eyebrow.toUpperCase(), fontSize: 8, bold: true, color: '#7FB2FF', characterSpacing: 2 },
+        { text: titleTwo, fontSize: 34, bold: true, color: '#FFFFFF', lineHeight: 1.02, margin: [0, 12, 0, 0] },
+        { canvas: [{ type: 'rect', x: 0, y: 0, w: 56, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
+        { text: b.modernSub, fontSize: 11, color: '#C9D6EA', margin: [0, 12, 0, 0], lineHeight: 1.2 },
+        { margin: [0, 20, 0, 0], table: { widths: [112, 206], body: [['Report No.', repNo], ...tiles4].map(([k, v]) => [
+        { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#7FB2FF', characterSpacing: 0.9, margin: [10, 7, 4, 5] },
+        { text: v || '-', fontSize: 10, bold: true, color: '#FFFFFF', margin: [4, 5, 6, 5] },
+      ]) }, layout: { hLineWidth: () => 0.6, vLineWidth: (i) => (i === 0 ? 3 : 0), vLineColor: () => '#3D8BFF', hLineColor: () => '#2A4A78', fillColor: () => '#13294B', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } },
+      ] }] },
+      // project details inside the navy panel, under the report no. (user 2026-12-17)
+      { absolutePosition: { x: 45, y: 552 }, columns: [{ width: avail, stack: [
+        { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
+        { ...approval(w4), unbreakable: false },
+      ] }] },
+    ] };
+  }
   return {
-    absolutePosition: { x: 45, y: 60 },
+    absolutePosition: { x: 45, y: 46 },
     stack: [
-      { columns: [logo(b.logos[0], 'left'), logo(b.logos[1], 'right')] },
-      { text: b.modernTitle, fontSize: 30, bold: true, color: NAVY, margin: [0, 70, 0, 6] },
-      { canvas: [{ type: 'rect', x: 0, y: 0, w: 70, h: 4, color: ACCENT }] },
-      { text: b.modernSub, fontSize: 14, color: '#344054', margin: [0, 14, 0, 4] },
-      { text: b.info[1][1], fontSize: 12, bold: true, color: '#667085', margin: [0, 0, 0, 34] },
-      { table: { widths: [avail * 0.3 - 8, avail * 0.7 - 8], body: b.info.map(([k, v]) => [lab(k), { text: v, margin: [6, 5, 4, 5], bold: k === 'Report No.' }]) }, layout: MLINE },
-      { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 9, color: NAVY, characterSpacing: 0.6, margin: [0, 30, 0, 6] },
+      { columns: [logo(b.clientLogo, b.clientName, 'CLIENT'), logo(b.contractorLogo, b.contractorName, 'CONTRACTOR', true)], columnGap: 0 },
+      { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#7FB2FF', characterSpacing: 2, margin: [0, 92, 0, 10] },
+      { text: b.modernTitle.replace(' Report', '\nReport'), fontSize: 38, bold: true, color: '#FFFFFF', lineHeight: 1.02 },
+      { canvas: [{ type: 'rect', x: 0, y: 0, w: 64, h: 4, r: 2, color: '#3D8BFF' }], margin: [0, 14, 0, 0] },
+      { text: b.modernSub, fontSize: 12.5, color: '#C9D6EA', margin: [0, 14, 0, 0] },
+      { columns: [{ width: 'auto', table: { body: [[
+        { text: 'REPORT NO.', fontSize: 7, bold: true, color: '#0B1B33', characterSpacing: 1, fillColor: '#7FB2FF', margin: [8, 5, 8, 4] },
+        { text: repNo, fontSize: 10.5, bold: true, color: '#FFFFFF', fillColor: '#1E3A66', margin: [10, 4, 12, 4] },
+      ]] }, layout: 'noBorders' }], margin: [0, 20, 0, 0] },
+      { table: { widths: [avail / 3 - 2.5, avail / 3 - 2.5, avail / 3 - 2.5], body: rows }, layout: { hLineWidth: (i) => (i === 0 ? 0 : 0.6), vLineWidth: (i) => (i === 0 ? 3 : 0.6), vLineColor: (i) => (i === 0 ? '#3D8BFF' : '#E4E7EC'), hLineColor: () => '#E4E7EC', fillColor: () => '#F7F9FC', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 }, margin: [0, 122, 0, 0] },
+      { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 22, 0, 6] },
       { table: { widths: w4, body: [
         [{ text: '', fillColor: NAVY }, headCell('Prepared'), headCell('Reviewed'), headCell('Approved')],
         [lab('Name'), val(s.prepared.name), val(s.reviewed.name), val(s.approved.name)],
         [lab('Position'), val(s.prepared.position), val(s.reviewed.position), val(s.approved.position)],
-        [lab('Date'), val(s.prepared.date), val(s.reviewed.date), val(s.approved.date)],
         [{ ...lab('Sign'), margin: [4, 14, 4, 14] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
       ] }, layout: MLINE, unbreakable: true },
     ],
   };
+}
+
+
+// Cover "report information" block for the white cover: slate rows, navy panel, or a card grid.
+function coverDetails(style, det, avail, card, bar) {
+  const Z = { paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 };
+  if (style === 'grid') {
+    const [rep, ...rest] = det;
+    const cell = ([k, v], big) => ({ stack: [
+      { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#5B6B82', characterSpacing: 0.9 },
+      { text: v || '-', fontSize: big ? 15 : 10.5, bold: true, color: '#0E2140', margin: [0, 3, 0, 0] },
+    ], fillColor: card || '#E3E9F2', margin: [16, 9, 10, 9] });
+    const rows = [[{ ...cell(rep, true), colSpan: 2 }, {}]];
+    for (let i = 0; i < rest.length; i += 2) rows.push([cell(rest[i]), rest[i + 1] ? cell(rest[i + 1]) : { text: '', fillColor: card || '#E3E9F2' }]);
+    return { table: { widths: [avail / 2 - 3, avail / 2 - 3], body: rows }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === rows.length ? 0 : 1.5), vLineWidth: (i) => (i === 0 ? 6 : i === 1 ? 1.5 : 0), vLineColor: (i) => (i === 0 ? bar || '#0E2140' : card ? '#D9E2EE' : '#FFFFFF'), hLineColor: () => (card ? '#D9E2EE' : '#FFFFFF') } };
+  }
+  if (style === 'rows') {
+    // plain label | value rows, no fill and no row lines (user 2026-12-17 "susunan tulisan macam ni")
+    const dk = !!bar;
+    return { table: { widths: [130, avail - 136], body: det.map(([k, v]) => [
+      { text: k.toUpperCase(), fontSize: 7, bold: true, color: dk ? '#8FB4E8' : '#667085', characterSpacing: 1, margin: [16, 7, 4, 5] },
+      { text: v || '-', fontSize: 11, bold: true, color: dk ? '#FFFFFF' : '#0E2140', margin: [4, 5, 6, 5] },
+    ]) }, layout: { ...Z, hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => bar || '#0E2140' } };
+  }
+  const navy = style === 'navy';
+  return { table: { widths: [140, avail - 146], body: det.map(([k, v]) => [
+    { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: navy ? '#8FB4E8' : '#5B6B82', characterSpacing: 0.9, margin: [16, 8, 4, 6] },
+    { text: v || '-', fontSize: 10.5, bold: true, color: navy ? '#FFFFFF' : '#0E2140', margin: [4, 6, 10, 6] },
+  ]) }, layout: { ...Z, hLineWidth: (i) => (i === 0 || i === det.length ? 0 : 0.8), hLineColor: () => (navy ? '#1F3A63' : '#FFFFFF'), vLineWidth: (i) => (i === 0 ? 6 : 0), vLineColor: () => (navy ? '#3D8BFF' : bar || '#0E2140'), fillColor: () => (navy ? '#0E2140' : card || '#E3E9F2') } };
+}
+
+// Cover backgrounds, one per cover style (user picks in Report & Export).
+const COVER_TINTS = { white: null, ice: '#EEF3F9', sky: '#E3EDFB', steel: '#D9E2EE', navy: '#0E2140' }; // title-area colour on the white cover (user 2026-12-17)
+function coverBackground(style, size, tint) {
+  const W = size.width, H = size.height;
+  if (style === 'formal') return [];
+  const foot = { type: 'rect', x: 0, y: H - 40, w: W, h: 40, color: '#0E2140' };
+  if (style === 'split') return [
+    { type: 'rect', x: 0, y: 0, w: 228, h: H, color: '#0E2140' },
+    { type: 'polyline', closePath: true, points: [{ x: 0, y: H * 0.62 }, { x: 228, y: H * 0.5 }, { x: 228, y: H }, { x: 0, y: H }], color: '#13294B' },
+    ...[0, 1, 2, 3, 4, 5].map((i) => ({ type: 'ellipse', x: 228, y: H * 0.5, r1: 40 + i * 32, r2: 40 + i * 32, lineWidth: 0.6, lineColor: i % 2 ? '#1F3A63' : '#24467A' })),
+    { type: 'rect', x: 0, y: 0, w: 228, h: 0.1, color: '#0E2140' },
+    { type: 'rect', x: 228, y: 0, w: 5, h: H, color: '#3D8BFF' },
+    { type: 'rect', x: 233, y: 0, w: W - 233, h: H, color: '#FFFFFF' },
+    { type: 'rect', x: 233, y: H - 40, w: W - 233, h: 40, color: '#F3F5F9' },
+  ];
+  if (style === 'white') return [
+    ...(COVER_TINTS[tint] ? [{ type: 'rect', x: 0, y: 118, w: W, h: 500 - 118, color: COVER_TINTS[tint] }] : []),
+    // wavefront arcs removed (user 2026-12-17 "logo bulat ni xpayah")
+    ...(COVER_TINTS[tint] ? [] : [{ type: 'line', x1: 45, y1: 118, x2: W - 45, y2: 118, lineWidth: 0.6, lineColor: '#D0D5DD' }]),
+    { type: 'rect', x: 45, y: 182, w: 6, h: 118, color: tint === 'navy' ? '#3D8BFF' : '#0E2140' },
+    { type: 'rect', x: 0, y: 500, w: W, h: H - 500, color: '#F3F5F9' },
+    foot,
+  ];
+  if (style === 'minimal') {
+    // white logo strip on top, then a navy "blueprint" panel with a line drawing of a pipe on a
+    // pipe support, the CUPS probe and its beam path to the contact zone (user 2026-12-17)
+    const T = 118, B = 520;
+    return [
+      { type: 'line', x1: 45, y1: T, x2: W - 45, y2: T, lineWidth: 0.6, lineColor: '#D0D5DD' },
+      { type: 'rect', x: 0, y: T, w: W, h: B - T, color: '#0E2140' },
+      // background grid and pipe-support drawing removed (user 2026-12-17): plain navy panel
+      { type: 'rect', x: 0, y: B, w: W, h: 4, color: '#3D8BFF' },
+      { type: 'rect', x: 0, y: B + 4, w: W, h: H - B - 4, color: '#F3F5F9' },
+      foot,
+    ];
+  }
+  // 'hero' (v13)
+  return [
+    { type: 'rect', x: 0, y: 0, w: W, h: 470, color: '#0E2140' },
+    { type: 'polyline', closePath: true, points: [{ x: W * 0.52, y: 0 }, { x: W, y: 0 }, { x: W, y: 470 }, { x: W * 0.78, y: 470 }], color: '#13294B' },
+    ...Array.from({ length: 15 }, (_, i) => ({ type: 'line', x1: W * 0.55 + i * 18, y1: 140, x2: W * 0.55 + i * 18, y2: 455, lineWidth: 0.4, lineColor: '#1F3A63' })),
+    ...Array.from({ length: 9 }, (_, i) => ({ type: 'line', x1: W * 0.55, y1: 140 + i * 39, x2: W, y2: 140 + i * 39, lineWidth: 0.4, lineColor: '#1F3A63' })),
+    { type: 'polyline', points: coverTrace(W, 440), lineWidth: 3, lineColor: '#1B4C8F' },
+    { type: 'polyline', points: coverTrace(W, 440), lineWidth: 1.1, lineColor: '#5FA2FF' },
+    { type: 'rect', x: 0, y: 470, w: W, h: 4, color: '#3D8BFF' },
+    foot,
+  ];
+}
+
+// A-scan style trace for the cover hero (deterministic).
+function coverTrace(w, base) {
+  const pts = [];
+  for (let x = 0; x <= w; x += 2.5) {
+    const n = Math.sin(x * 0.9) * Math.sin(x * 0.37 + 1.3) * 2.2;
+    const e1 = 46 * Math.exp(-(((x - w * 0.42) / 9) ** 2)) * Math.abs(Math.sin(x * 0.8));
+    const e2 = 22 * Math.exp(-(((x - w * 0.71) / 7) ** 2)) * Math.abs(Math.sin(x * 0.9));
+    const e3 = 12 * Math.exp(-(((x - w * 0.16) / 6) ** 2)) * Math.abs(Math.sin(x));
+    pts.push({ x, y: base - Math.abs(n) - e1 - e2 - e3 });
+  }
+  return pts;
 }
 
 function cover(b, avail, topMargin) {
@@ -302,7 +616,6 @@ function cover(b, avail, topMargin) {
     [{ text: '' }, { text: 'Prepared', bold: true }, { text: 'Reviewed', bold: true }, { text: 'Approved', bold: true }],
     [{ text: 'Name', bold: true }, { text: s.prepared.name }, { text: s.reviewed.name }, { text: s.approved.name }],
     [{ text: 'Position', bold: true }, { text: s.prepared.position }, { text: s.reviewed.position }, { text: s.approved.position }],
-    [{ text: 'Date', bold: true }, { text: s.prepared.date }, { text: s.reviewed.date }, { text: s.approved.date }],
     [{ text: 'Sign', bold: true, margin: [0, 12, 0, 0] }, sigCell(s.prepared), sigCell(s.reviewed), sigCell(s.approved)],
   ].map((r) => r.map((c) => ({ alignment: 'center', fontSize: 10, ...c })));
   // Absolutely positioned so the cover layout is independent of the

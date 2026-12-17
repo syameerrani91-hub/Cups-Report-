@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { listProjects, saveProject, getProject } from './lib/db.js';
 import { runQC } from './lib/qc.js';
-import { useToast } from './components/ui.jsx';
+import { useToast, Icon, FileButton } from './components/ui.jsx';
 import Dashboard from './components/Dashboard.jsx';
 import ProjectForm from './components/ProjectForm.jsx';
 import UploadCentre from './components/UploadCentre.jsx';
@@ -14,14 +14,27 @@ import IsonicViewer from './components/IsonicViewer.jsx';
 import { projectActions } from './lib/projectActions.js';
 import { stats } from './lib/model.js';
 
+// A step counts as done when the data it produces exists (shown as a tick in the sidebar).
+const stepDone = (p, k) => {
+  if (!p) return false;
+  if (k === 'project') return !!(p.info.projectNo && p.info.clientName && p.info.platform);
+  if (k === 'isonic') return (p.isonic || []).some((e) => e.interp);
+  if (k === 'data') return p.points.length > 0;
+  if (k === 'photos') return (p.photos || []).length > 0;
+  if (k === 'compare') return !!p.finalCreated;
+  return false;
+};
+
 const NAV = [
   { key: 'project', label: 'Project Information', n: '1' },
-  { key: 'upload', label: 'Data Upload Centre', n: '2' },
-  { key: 'data', label: 'Inspection Data', n: '3' },
+  { key: 'isonic', label: 'ISONIC Interpretation', n: '2' },
+  { key: 'data', label: 'Results Table', n: '3' },
   { key: 'photos', label: 'Photos & CUPS Scans', n: '4' },
-  { key: 'compare', label: 'PR → FR Comparison', n: '5' },
-  { key: 'qc', label: 'QC Validation', n: '6' },
-  { key: 'report', label: 'Report Preview & Export', n: '7' },
+  // PR -> FR Comparison step removed from the menu (user 2026-12-16): the final dataset is made
+  // automatically when the Final Report is opened.
+  { key: 'qc', label: 'QC Validation', n: '5' },
+  { key: 'report', label: 'Report & Export', n: '6' },
+  { key: 'upload', label: 'Import Excel / PDF', n: '⇪' },
 ];
 
 export default function App() {
@@ -65,6 +78,8 @@ export default function App() {
     await persist();
     const p = await getProject(id);
     if (!p) return toast('Project not found', 'error');
+    // one-time: the Revision Status page is now off by default (it can be ticked back on in Report Preview > Sections)
+    if (!p.revisionPageOff) { p.sections = p.sections || {}; p.sections.fr = p.sections.fr || { hidden: [] }; if (!p.sections.fr.hidden.includes('revision')) p.sections.fr.hidden.push('revision'); p.revisionPageOff = true; await saveProject(p); }
     latest.current = p;
     setProject(p);
     setView(to);
@@ -80,17 +95,18 @@ export default function App() {
   useEffect(() => { const h = () => setMenu(null); window.addEventListener('click', h); return () => window.removeEventListener('click', h); }, []);
   const qcPR = project ? runQC(project, 'PR') : null;
   const qcFR = project && project.finalCreated ? runQC(project, 'FR') : null;
+  // Same report type the QC page opens on, so the pill and the page show the same numbers.
+  const qcNav = project ? (project.finalCreated && project.activeType === 'FR' ? { t: 'FR', r: qcFR } : { t: 'PR', r: qcPR }) : null;
 
   return (
     <div className="app">
       <aside className="sidebar">
         <div className="brand" onClick={close} title="Back to dashboard">
-          <div className="brand-mark">CUPS</div>
-          <div><div className="brand-title">Inspection Report Studio</div><div className="brand-sub">Corrosion Under Pipe Support</div></div>
+          <div className="brand-mark"><Icon k="isonic" size={20} /></div>
+          <div><div className="brand-title">CUPS Report Studio</div><div className="brand-sub">Corrosion Under Pipe Support</div></div>
         </div>
         <nav>
-          <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-n">⌂</span>Dashboard</button>
-          <button className={`nav-item ${view === 'isonic' ? 'active' : ''}`} onClick={() => setView('isonic')}><span className="nav-n">〰</span>ISONIC Viewer</button>
+          <button className={`nav-item ${view === 'dashboard' ? 'active' : ''}`} onClick={close}><span className="nav-ic"><Icon k="dashboard" /></span>Dashboard</button>
           <div className="side-sec">
             <span>Projects <span className="side-count">{projects.length}</span></span>
             <button className="side-add" title="New project" onClick={acts.create}>+</button>
@@ -100,11 +116,12 @@ export default function App() {
             {!projects.length && <button className="side-empty" onClick={acts.create}>+ Create your first project</button>}
             {plist.map((x) => {
               const on = project && project.id === x.id;
-              const st = stats(x, x.finalCreated && Object.keys(x.final || {}).length ? 'final' : 'prelim');
+              const px = on ? project : x; // the open project is newer than the saved list
+              const st = stats(px, px.finalCreated && Object.keys(px.final || {}).length ? 'final' : 'prelim');
               return (
                 <div key={x.id} className={`side-proj ${on ? 'on' : ''}`}>
-                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' || view === 'isonic' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
-                    <span className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} />
+                  <div className="side-proj-row" onClick={() => (on ? setView(view === 'dashboard' ? 'project' : view) : open(x.id))} title={x.info.projectNo}>
+                    <span className="side-av">{String(x.info.clientName || x.info.projectNo || 'P').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'P'}<i className={`side-dot st-${(x.status || 'Draft').replace(/\s+/g, '-').toLowerCase()}`} /></span>
                     <div className="grow" style={{ minWidth: 0 }}>
                       <div className="side-proj-no">{x.info.projectNo || 'Untitled project'}</div>
                       <div className="side-proj-sub">{[x.info.platform, `${st.total} PS`, st.severe ? `${st.severe} severe` : ''].filter(Boolean).join(' · ')}</div>
@@ -114,18 +131,24 @@ export default function App() {
                   {menu === x.id && (
                     <div className="side-menu" onClick={(e) => e.stopPropagation()}>
                       <button onClick={() => { setMenu(null); acts.duplicate(x); }}>Duplicate</button>
-                      <button onClick={() => { setMenu(null); acts.backup(x); }}>Backup</button>
+                      <button onClick={() => { setMenu(null); acts.backup(x); }}>Export project (.json)</button>
                       <button className="danger" onClick={() => { setMenu(null); acts.remove(x); }}>Delete</button>
                     </div>
                   )}
                   {on && (
                     <div className="side-steps">
-                      {NAV.map((n) => (
-                        <button key={n.key} className={`nav-item sub ${view === n.key ? 'active' : ''}`} onClick={() => setView(n.key)}>
-                          <span className="nav-n">{n.n}</span>{n.label}
-                          {n.key === 'qc' && qcPR && <span className={`nav-pill ${(qcFR || qcPR).errors ? 'err' : 'ok'}`}>{(qcFR || qcPR).errors || '✓'}</span>}
-                        </button>
-                      ))}
+                      {NAV.filter((n) => n.key !== 'upload').map((n) => {
+                        const done = stepDone(project, n.key);
+                        return (
+                          <button key={n.key} className={`nav-item sub step ${view === n.key ? 'active' : ''} ${done ? 'done' : ''}`} onClick={() => setView(n.key)}>
+                            <span className="step-n">{done && view !== n.key ? '✓' : n.n}</span>
+                            <span className="step-ic"><Icon k={n.key} size={15} /></span>
+                            <span className="step-l">{n.label}</span>
+                            {n.key === 'qc' && qcNav && <QcPill t={qcNav.t} r={qcNav.r} />}
+                          </button>
+                        );
+                      })}
+                      <button className={`nav-item sub util ${view === 'upload' ? 'active' : ''}`} onClick={() => setView('upload')}><span className="step-ic"><Icon k="upload" size={15} /></span>Import Excel / PDF</button>
                     </div>
                   )}
                 </div>
@@ -136,14 +159,18 @@ export default function App() {
         </nav>
         <div className="sidebar-foot">
           {project && <div className={`save save-${saveState}`}>{saveState === 'saving' ? 'Saving…' : saveState === 'error' ? 'Save error' : 'All changes saved locally'}</div>}
-          <div className="muted small">Data is stored in this browser (IndexedDB). Use project backup to move between computers.</div>
+          <div className="side-io">
+            {project && <button className="side-io-b" onClick={() => acts.backup(project)} title={`Download ${project.info.projectNo || 'project'}.json`}>⇩ Export .json</button>}
+            <FileButton className="side-io-b" accept=".json,application/json" onFiles={acts.restore}>⇧ Import .json</FileButton>
+          </div>
+          <div className="muted small">Data is stored in this browser. Export the project as a .json file (named by project no.) to keep it or open it on another computer.</div>
         </div>
       </aside>
       <main className="main">
-        {view === 'isonic' ? (
-          <IsonicViewer project={project} update={update} toast={toast} />
+        {view === 'isonic' && project ? (
+          <IsonicViewer project={project} update={update} toast={toast} setView={setView} />
         ) : view === 'dashboard' || !project ? (
-          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} openViewer={() => setView('isonic')} />
+          <Dashboard projects={projects} refresh={refresh} open={open} toast={toast} />
         ) : (
           <>
             {view === 'project' && <ProjectForm {...ctx} />}
@@ -159,4 +186,10 @@ export default function App() {
       {toastNode}
     </div>
   );
+}
+
+function QcPill({ t, r }) {
+  const kind = r.errors ? 'err' : r.warnings ? 'warn' : 'ok';
+  const title = `${t === 'FR' ? 'Final' : 'Preliminary'} report: ${r.errors} error(s), ${r.warnings} warning(s)`;
+  return <span className={`nav-pill ${kind}`} title={title}>{r.errors ? `${r.errors} ✖` : r.warnings ? `${r.warnings} ▲` : '✓'}</span>;
 }

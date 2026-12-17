@@ -1,6 +1,6 @@
 // Report validation. QC never changes data; it only reports.
 import { calcWallLoss, classify, parsePercent, parseNum, isBlank, pointKey, normLine, normPoint, referenceThickness } from './calc.js';
-import { recordClass, approvalValid, PHOTO_CATEGORIES, catLabel } from './model.js';
+import { recordClass, approvalValid, PHOTO_CATEGORIES, catLabel, reportNoOf } from './model.js';
 import { inferPoint } from './images.js';
 
 const CHECKS = [
@@ -28,7 +28,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
   const ptLabel = (pt) => `${pt.lineNo || '[no Line No.]'} / ${pt.point || '[no point]'}`;
 
   // ---- project information ----
-  if (isBlank(ri.reportNo)) add('error', 'info', `Missing ${type} report number`);
+  if (isBlank(reportNoOf(p, type))) add('error', 'info', `Missing project number (the ${type} report number is made from it)`);
   if (isBlank(info.startDate) || isBlank(info.endDate)) add('error', 'info', 'Missing inspection start/end date');
   else if (info.endDate < info.startDate) add('error', 'info', 'Inspection end date is before start date');
   if (type === 'FR' && isBlank(info.mobilisationDate)) add('warning', 'info', 'Mobilisation date missing (used in Introduction)');
@@ -43,7 +43,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
     const s = ri[r];
     if (isBlank(s.name)) add('error', 'signoff', `${cap(r)} by: name missing`);
     if (isBlank(s.position)) add('warning', 'signoff', `${cap(r)} by: position missing`);
-    if (isBlank(s.date)) add('warning', 'signoff', `${cap(r)} by: date missing`);
+    // sign-off date removed from the studio and reports (user 2026-12-17) - no date check
   }
   if (isBlank(ri.approved.name)) add('warning', 'signoff', 'Approved by: not yet filled (leave blank only if client approves on signed copy)');
 
@@ -54,7 +54,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
   if (!p.points.length) add('error', 'ids', 'No inspection records');
   const seen = new Map();
   const ds = type === 'FR' ? p.final : p.prelim;
-  if (type === 'FR' && !p.finalCreated) add('error', 'compare', 'Final dataset not created yet - use "Create Final Report data from Preliminary" in the Comparison module');
+  if (type === 'FR' && !p.finalCreated) add('error', 'compare', 'Final dataset not created yet - open the Final Report to create it');
 
   for (const pt of p.points) {
     const L = ptLabel(pt);
@@ -62,7 +62,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
     else if (/unknown/i.test(pt.lineNo)) add('warning', 'ids', `${L}: Line No. contains "UNKNOWN" - confirm pipe identification`, pt.id);
     if (isBlank(pt.point)) add('error', 'ids', `${L}: missing inspection point`, pt.id);
     if (isBlank(pt.pipeSize)) add('warning', 'ids', `${L}: pipe size missing`, pt.id);
-    if (isBlank(pt.deck)) add('warning', 'ids', `${L}: deck area missing`, pt.id);
+    if (isBlank(pt.deck)) add('warning', 'ids', `${L}: location missing`, pt.id);
     const k = pointKey(pt.lineNo, pt.point);
     if (seen.has(k)) add('error', 'dupes', `Duplicate record: ${L} appears more than once`, pt.id); else seen.set(k, pt);
 
@@ -113,7 +113,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
       const a = p.prelim[pt.id], b = p.final[pt.id];
       if (!a || !b) continue;
       const d = diffRecord(a, b, p);
-      if (d.differs && !b.verified) add('warning', 'compare', `${ptLabel(pt)}: preliminary vs final differ (${d.summary}) - verify in Comparison`, pt.id);
+      if (d.differs && !b.verified) add('warning', 'compare', `${ptLabel(pt)}: preliminary vs final differ (${d.summary}) - verify in Results Table`, pt.id);
     }
     const unverified = p.points.filter((pt) => p.final[pt.id] && !p.final[pt.id].verified).length;
     if (unverified) add('error', 'approval', `${unverified} final record(s) not yet verified`);

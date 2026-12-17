@@ -35,8 +35,21 @@ function img(i, maxWpt, maxHpt) {
 function cellParas(c, size, align, keep) {
   const a = ALIGN[c.align || align] || AlignmentType.CENTER;
   if (c.pageRef) return [new Paragraph({ alignment: a, children: [new PageReference(c.pageRef)] })];
+  if (c.pill) {
+    // soft "pill": shaded bold run padded with non-breaking spaces
+    const out = [new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: [new TextRun({ text: `\u00A0\u00A0${c.text}\u00A0\u00A0`, font: FONT, size: Math.round(((c.size || size) - 0.5) * 2), bold: true, color: hex(c.pill.fg), shading: { type: ShadingType.CLEAR, color: 'auto', fill: hex(c.pill.bg) } })] })];
+    return out;
+  }
   const lines = c.runs ? [c.runs] : String(c.text ?? '').split('\n').map((t) => [{ text: t }]);
-  return lines.map((rs) => new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: rs.map((r) => run(r.text, { size: c.size || size, bold: c.bold, color: r.color || c.color })) }));
+  const ps = lines.map((rs) => new Paragraph({ alignment: a, keepNext: !!keep, spacing: { after: 0, before: 0 }, children: rs.map((r) => run(r.text, { size: c.size || size, bold: c.bold, color: r.color || c.color })) }));
+  if (c.sub) ps.push(new Paragraph({ alignment: a, spacing: { after: 0, before: 20 }, children: [run(c.sub, { size: (c.size || size) - 1, color: '#667085' })] }));
+  if (c.bar) {
+    // small text gauge: filled / empty blocks on a 0-100% scale (10 steps)
+    const a0 = Math.round(Math.max(0, +c.bar.from || 0) / 10), z0 = Math.max(a0 + 1, Math.round(Math.min(100, +c.bar.to || 0) / 10));
+    const seg = (t, col) => new TextRun({ text: t, font: FONT, size: 10, color: hex(col) });
+    ps.push(new Paragraph({ alignment: a, spacing: { after: 0, before: 30 }, children: [seg('\u25AC'.repeat(a0), '#EAECF0'), seg('\u25AC'.repeat(z0 - a0), c.bar.color), seg('\u25AC'.repeat(Math.max(0, 10 - z0)), '#EAECF0')] }));
+  }
+  return ps;
 }
 
 function table(b, avail) {
@@ -44,10 +57,18 @@ function table(b, avail) {
   const sum = b.widths.reduce((a, x) => a + x, 0);
   const widths = b.widths.map((x) => Math.round((x / sum) * total * TW));
   const size = b.size || 9;
+  const ledger = b.style === 'ledger';
+  const nb = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const lb = (isHeader) => ({ top: nb, left: nb, right: nb, bottom: isHeader ? { style: BorderStyle.SINGLE, size: 12, color: hex(NAVY) } : { style: BorderStyle.SINGLE, size: 4, color: 'EAECF0' } });
   const mk = (row, isHeader, rowIdx = 0) => {
     const cells = [];
     for (let i = 0; i < row.length; i++) {
       let c = row[i];
+      if (ledger) {
+        if (isHeader) c = { ...c, text: String(c.text || '').toUpperCase(), bold: true, color: '#475467', size: 7, fill: '#F5F7FA' };
+        cells.push(new TableCell({ children: cellParas(c, size, b.align || 'left', b.keep), width: { size: widths[i], type: WidthType.DXA }, shading: c.fill ? { fill: hex(c.fill), type: ShadingType.CLEAR, color: 'auto' } : undefined, verticalAlign: VerticalAlign.CENTER, borders: lb(isHeader), margins: { top: 80, bottom: 80, left: 80, right: 80 } }));
+        continue;
+      }
       if (MOD && isHeader && (!c.fill || c.fill === '#D9D9D9')) c = { ...c, fill: NAVY, color: '#FFFFFF', bold: true, runs: c.runs && c.runs.map((r) => ({ ...r, color: '#FFFFFF' })) };
       else if (MOD && !isHeader && !c.fill && rowIdx % 2 === 1) c = { ...c, fill: '#F4F6FA' };
       const span = c.colSpan || 1;
@@ -78,18 +99,35 @@ function photoTable(row, avail) {
   return new Table({ alignment: AlignmentType.CENTER, columnWidths: row.map(() => Math.round(cw * TW)), rows: [new TableRow({ children: imgs, cantSplit: true }), new TableRow({ children: caps, cantSplit: true })] });
 }
 
+// n equal columns of framed images with a caption (below) or a heading (above).
+function gridTable(items, avail, n, h) {
+  const cw = avail / n;
+  const cell = (it) => {
+    const kids = [];
+    const chip = (d) => new TextRun({ text: ` ${d === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, font: FONT, size: 15, bold: true, color: 'FFFFFF', shading: { type: ShadingType.CLEAR, color: 'auto', fill: hex(d === 'upstream' ? ACCENT : NAVY) } });
+    if (it.head) kids.push(para([...(it.direction ? [chip(it.direction)] : []), run(`  ${it.head}`, { size: 8.5, color: '#344054' })], { after: 60 }));
+    const pad = Math.round(Math.min(h, 120) * 6);
+    if (it.missing) kids.push(para([run(it.missText, { bold: true, color: '#C00000', size: 9 })], { align: AlignmentType.CENTER, before: pad, after: 40 }), para([run('Pending Verification', { color: '#C00000', size: 7.5 })], { align: AlignmentType.CENTER, after: pad }));
+    else kids.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(it.img, cw - 16, h)] }));
+    if (it.caption) kids.push(para([run(it.caption, { bold: true, size: 8, color: NAVY })], { align: AlignmentType.CENTER, after: 0 }));
+    return new TableCell({ children: kids, borders: mBorders, width: { size: Math.round(cw * TW), type: WidthType.DXA }, shading: it.missing ? shade('#FFF4F4') : undefined, margins: { top: 60, bottom: 60, left: 60, right: 60 } });
+  };
+  const cells = items.map(cell);
+  while (cells.length < n) cells.push(new TableCell({ children: [para([])], borders: noBorders, width: { size: Math.round(cw * TW), type: WidthType.DXA } }));
+  return new Table({ alignment: AlignmentType.CENTER, columnWidths: Array(n).fill(Math.round(cw * TW)), rows: [new TableRow({ children: cells, cantSplit: true })] });
+}
+
 function modernHeader(model, pageW) {
   const w = pageW - 90;
   const cell = (children, width, align) => new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(width * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children })] });
-  const logo = (l) => (l ? [img(l, 95, 36)] : []);
+  const logo = (l, name) => (l ? [img(l, 110, 38)] : model.draft ? [run(name, { size: 6.5, bold: true, color: '#A7AFBD' })] : []);
   const kids = [
     new Table({ alignment: AlignmentType.CENTER, columnWidths: [110, w - 220, 110].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [
-      cell(logo(model.logos.client), 110, AlignmentType.LEFT),
+      cell(logo(model.logos.client, 'CLIENT LOGO'), 110, AlignmentType.LEFT),
       new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round((w - 220) * TW), type: WidthType.DXA }, children: [
         para([run(model.headerTitle, { bold: true, size: model.type === 'FR' ? 14 : 12, color: NAVY })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
-        para([run(model.reportNo || '', { size: 8, color: '#667085' })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
       ] }),
-      cell(logo(model.logos.contractor), 110, AlignmentType.RIGHT),
+      cell(logo(model.logos.contractor, 'VELOSI LOGO'), 110, AlignmentType.RIGHT),
     ] })] }),
     new Paragraph({ spacing: { before: 80, after: 0 }, border: { bottom: { style: BorderStyle.SINGLE, size: 18, color: hex(NAVY), space: 1 } }, children: [] }),
   ];
@@ -185,7 +223,7 @@ function blocks(b, avail) {
     case 'heading': {
       if (MOD) {
         const r = run(b.text.replace(/\s{2,}/g, '  '), { bold: true, size: 13, color: NAVY });
-        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, border: { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(ACCENT), space: 3 } }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
+        return [new Paragraph({ alignment: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, keepNext: true, spacing: { before: 160, after: 200 }, border: b.center ? undefined : { bottom: { style: BorderStyle.SINGLE, size: 12, color: hex(ACCENT), space: 3 } }, children: [b.id ? new Bookmark({ id: b.id, children: [r] }) : r] })];
       }
       const r = run(b.text, { bold: true, size: 11, underline: b.underline });
       return [para([b.id ? new Bookmark({ id: b.id, children: [r] }) : r], { align: b.center ? AlignmentType.CENTER : AlignmentType.LEFT, before: 120, after: 160, keepNext: true })];
@@ -194,14 +232,19 @@ function blocks(b, avail) {
     case 'bullets': return b.items.map((t) => para([run(t)], { bullet: true, align: AlignmentType.JUSTIFIED, line: 360, after: 60 }));
     case 'spacer': return [para([], { after: Math.round((b.h || 0) * TW) })];
     case 'table': return [table(b, avail), para([], { after: 60 })];
-    case 'photos': return b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
+    case 'photos': return b.small ? b.rows.flatMap((row) => [gridTable(row.map((it) => ({ head: null, missing: it.missing, img: it.img, caption: it.caption, missText: 'PHOTO MISSING' })), avail, b.cols || Math.max(3, row.length), b.cols === 2 ? 115 : row.length > 3 ? 92 : 120), para([], { after: 120 })]) : b.rows.flatMap((row) => [photoTable(row, avail), para([], { after: 200 })]);
+    case 'scanRow': return [gridTable(b.items.map((it) => ({ head: it.title, direction: it.direction, missing: it.missing, img: it.img, missText: 'CUPS SCAN IMAGE MISSING' })), avail, 2, 185), para([], { after: 120 })];
+    case 'psTitle': return [new Table({ width: { size: Math.round(avail * TW), type: WidthType.DXA }, columnWidths: [Math.round(40 * TW), Math.round((avail - 40) * TW)], rows: [new TableRow({ children: [
+      new TableCell({ borders: noBorders, shading: shade(NAVY), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(40 * TW), type: WidthType.DXA }, children: [para([run(String(b.no).padStart(2, '0'), { bold: true, size: 15, color: '#FFFFFF' })], { align: AlignmentType.CENTER, after: 0 })] }),
+      new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, margins: { left: 200 }, width: { size: Math.round((avail - 40) * TW), type: WidthType.DXA }, children: [para([run(b.title, { bold: true, size: 14, color: NAVY })], { after: 0 }), para([run(`${b.sub ? b.sub + '   ·   ' : ''}Pipe support ${b.no} of ${b.of}`, { size: 8.5, color: '#667085' })], { after: 0 })] }),
+    ] })] }), para([], { after: 160 })];
     case 'scan': {
       const out = [para([run(b.title)], { after: 240, keepNext: true })];
       if (b.missing) out.push(para([run('CUPS SCAN IMAGE MISSING - Pending Verification', { bold: true, color: '#C00000', size: 12 })], { align: AlignmentType.CENTER, before: 2400, after: 2400 }));
       else out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(b.img, avail * 0.95, b.half ? 285 : 560)] }));
       return out;
     }
-    case 'cover': return MOD ? modernCover(b, avail) : cover(b, avail);
+    case 'cover': return MOD ? (b.formal ? formalCover(b, avail) : modernCover(b, avail)) : cover(b, avail);
     case 'subheading': return [para([new TextRun({ text: b.text.toUpperCase(), font: FONT, size: 19, bold: true, color: hex(NAVY), characterSpacing: 12 })], { before: 200, after: 100, keepNext: true })];
     case 'group': return b.blocks.flatMap((x) => blocks(x.t === 'table' ? { ...x, keep: true } : x, avail));
     case 'pagebreak': return [new Paragraph({ children: [new PageBreak()] })];
@@ -213,11 +256,11 @@ function blocks(b, avail) {
       const cells = [];
       b.items.forEach((k, i) => {
         if (i) cells.push(new TableCell({ borders: noBorders, width: { size: gap * TW, type: WidthType.DXA }, children: [new Paragraph({ children: [] })] }));
-        cells.push(new TableCell({ borders: noBorders, shading: shade(k.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 90, bottom: 90, left: 40, right: 40 }, children: b.compact ? [
+        cells.push(new TableCell({ borders: b.compact ? noBorders : { top: mb, bottom: mb, right: NONE, left: { style: BorderStyle.SINGLE, size: 24, color: hex(k.hero ? NAVY : k.accent || k.color) } }, shading: b.compact ? shade(k.fill) : undefined, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(cw * TW), type: WidthType.DXA }, margins: b.compact ? { top: 40, bottom: 40, left: 80, right: 40 } : { top: 70, bottom: 70, left: 120, right: 40 }, children: b.compact ? [
           para([run(String(k.value), { size: 13, bold: true, color: k.color }), run(`  ${k.label}`, { size: 7, color: k.color })], { after: 0, line: 240 }),
         ] : [
-          para([run(String(k.value), { size: 20, bold: true, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 260 }),
-          para([run(k.label, { size: 7.5, color: k.color })], { align: AlignmentType.CENTER, after: 0, line: 240 }),
+          para([run(String(k.value), { size: 15, bold: true, color: k.hero ? NAVY : tint(k.accent || k.color, -0.1) }), ...(k.hero ? [] : [run(`  ${k.pct ?? 0}%`, { size: 7, color: '#98A2B3' })])], { after: 0, line: 260 }),
+          para([run(k.label, { size: 7, color: '#475467' })], { after: 0, line: 240 }),
         ] }));
       });
       const widths = b.items.flatMap((_, i) => (i ? [gap, cw] : [cw])).map((x) => Math.round(x * TW));
@@ -261,17 +304,66 @@ function blocks(b, avail) {
   }
 }
 
+// Formal centred cover, same layout as the PDF (user 2026-12-17).
+function formalCover(b, avail) {
+  const f = b.formal, s = b.signers, out = [];
+  const C = AlignmentType.CENTER;
+  const half = avail / 2;
+  const lc = (l, name, ph, right) => new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(half * TW), type: WidthType.DXA }, children: [
+    new Paragraph({ alignment: right ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { after: 0 }, children: l ? [img(l, 150, 46)] : b.draft || !name ? [run(`${ph} LOGO`, { size: 7, bold: true, color: '#A7AFBD' })] : [run(name, { size: 11, bold: true, color: NAVY })] }),
+  ] });
+  out.push(new Table({ columnWidths: [half, half].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [lc(b.clientLogo, b.clientName, 'CLIENT'), lc(b.contractorLogo, b.contractorName, 'CONTRACTOR', true)] })] }));
+  const ctr = (t, o, before, after) => para([run(t, o)], { align: C, before, after, line: 280 });
+  out.push(ctr(f.heading, { size: 22, bold: true, color: '#101828' }, 1500, 0));
+  out.push(new Paragraph({ alignment: C, spacing: { before: 120, after: 280 }, children: [new TextRun({ text: '\u2014'.repeat(9), font: FONT, size: 28, bold: true, color: '0B3A6E' })] }));
+  out.push(ctr(f.technique, { size: 15, bold: true, color: '#0B3A6E' }, 0, 220));
+  out.push(ctr('on', { size: 10, color: '#667085' }, 0, 220));
+  out.push(ctr(f.scope, { size: 13, bold: true, color: '#101828' }, 0, 220));
+  out.push(ctr('at', { size: 10, color: '#667085' }, 0, 220));
+  out.push(ctr(f.platform, { size: 13, bold: true, color: '#101828' }, 0, 220));
+  if (f.line) out.push(ctr(f.line, { size: 10, bold: true, color: '#0B3A6E' }, 0, 220));
+  out.push(para([], { after: 700 }));
+  const gb = { style: BorderStyle.SINGLE, size: 4, color: '98A2B3' };
+  const gB = { top: gb, bottom: gb, left: gb, right: gb };
+  const cell = (t, w, o = {}) => new TableCell({ borders: gB, columnSpan: o.span, shading: shade(o.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(w * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 110, right: 90 }, children: [para(o.img !== undefined ? (o.img ? [img(o.img, 90, 30)] : []) : [run(t || (o.lab ? '' : '-'), { size: 8.5, bold: !!o.bold, color: o.color || '#1D2939' })], { after: 0, line: 250, align: o.center ? C : AlignmentType.LEFT })] });
+  const iw = [0.18, 0.32, 0.18, 0.32].map((x) => x * avail);
+  const L = (t, w) => cell(t, w, { bold: true, fill: '#E6EBF2', lab: true });
+  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: f.rows.map((r) => new TableRow({ cantSplit: true, children: r.length === 2 ? [L(r[0], iw[0]), cell(r[1], iw[1] + iw[2] + iw[3], { span: 3 })] : [L(r[0], iw[0]), cell(r[1], iw[1]), L(r[2], iw[2]), cell(r[3], iw[3])] })) }));
+  out.push(para([], { after: 500 }));
+  const aw = [0.2, 0.8 / 3, 0.8 / 3, 0.8 / 3].map((x) => x * avail);
+  const H = (t, w) => cell(t, w, { bold: true, fill: '#0B3A6E', color: '#FFFFFF', center: true, lab: true });
+  const R = (lab, vals, sign) => new TableRow({ cantSplit: true, height: { value: (sign ? 50 : 22) * TW, rule: 'atLeast' }, children: [L(lab, aw[0]), ...vals.map((v, i) => (sign ? cell('', aw[i + 1], { img: v.img || null }) : cell(v, aw[i + 1], { center: true, lab: true })))] });
+  out.push(new Table({ columnWidths: aw.map((x) => Math.round(x * TW)), rows: [
+    new TableRow({ cantSplit: true, children: [H('', aw[0]), H('Prepared by', aw[1]), H('Reviewed by', aw[2]), H('Approved by', aw[3])] }),
+    R('Name', [s.prepared.name, s.reviewed.name, s.approved.name]),
+    R('Position', [s.prepared.position, s.reviewed.position, s.approved.position]),
+    R('Sign', [s.prepared, s.reviewed, s.approved], true),
+  ] }));
+  return out;
+}
+
 function modernCover(b, avail) {
   const out = [];
-  const lc = (l, align) => new TableCell({ borders: noBorders, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [new Paragraph({ alignment: align, children: l ? [img(l, 170, 70)] : [] })] });
-  out.push(new Table({ columnWidths: [avail / 2, avail / 2].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [lc(b.logos[0], AlignmentType.LEFT), lc(b.logos[1], AlignmentType.RIGHT)] })] }));
-  out.push(new Paragraph({ spacing: { before: 1200, after: 120 }, border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: hex(ACCENT), space: 6 } }, children: [run(b.modernTitle, { size: 30, bold: true, color: NAVY })] }));
-  out.push(para([run(b.modernSub, { size: 14, color: '#344054' })], { before: 200, after: 60 }));
-  out.push(para([run(b.info[1][1], { size: 12, bold: true, color: '#667085' })], { after: 600 }));
+  // Logo card: client (left) | inspection contractor (right), on a navy band with the title.
+  const C = AlignmentType.CENTER;
+  const lc = (l, name, cap, ph, side) => new TableCell({ borders: { top: NONE, bottom: NONE, left: NONE, right: NONE }, shading: shade('#FFFFFF'), verticalAlign: VerticalAlign.CENTER, margins: { top: 120, bottom: 360, left: 0, right: 0 }, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [
+    new Paragraph({ alignment: side === 'r' ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { after: 0 }, children: l ? [img(l, avail / 2 - 70, 56)] : b.draft || !name ? [run(`${ph} LOGO`, { size: 7, bold: true, color: '#A7AFBD' })] : [run(name, { size: 15, bold: true, color: NAVY })] }),
+  ] });
+  const band = (children) => new TableRow({ children: [new TableCell({ columnSpan: 2, borders: noBorders, shading: shade(NAVY), margins: { top: 120, bottom: 300, left: 200, right: 200 }, children })] });
+  out.push(new Table({ columnWidths: [avail / 2, avail / 2].map((x) => Math.round(x * TW)), rows: [
+    new TableRow({ children: [lc(b.clientLogo, b.clientName, 'CLIENT', 'CLIENT', 'l'), lc(b.contractorLogo, b.contractorName, 'INSPECTION CONTRACTOR', (b.contractorName || 'CONTRACTOR').toUpperCase(), 'r')] }),
+    band([
+      para([new TextRun({ text: `${b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] + '  ·  ' : ''}CUPS INSPECTION`, font: FONT, size: 17, bold: true, color: '8FB4E8', characterSpacing: 24 })], { before: 360, after: 80 }),
+      new Paragraph({ spacing: { after: 160 }, border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: '4F8FDB', space: 6 } }, children: [run(b.modernTitle, { size: 28, bold: true, color: '#FFFFFF' })] }),
+      para([run(b.modernSub, { size: 13, color: '#D5DEEC' })], { before: 120, after: 200 }),
+      para([new TextRun({ text: 'REPORT NO.   ', font: FONT, size: 15, bold: true, color: '8FB4E8', characterSpacing: 16 }), run((b.info.find(([k]) => k === 'Report No.') || [])[1] || '', { size: 11, bold: true, color: '#FFFFFF' })], { before: 120, after: 120 }),
+    ]),
+  ] }));
+  out.push(para([], { after: 500 }));
   const cellOf = (children, width, o = {}) => new TableCell({ borders: mBorders, verticalAlign: VerticalAlign.CENTER, shading: shade(o.fill), width: { size: Math.round(width * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 100, right: 100 }, children });
   const lab = (t, w) => cellOf([para([run(t, { bold: true, color: NAVY })], { after: 0, line: 260 })], w, { fill: '#EEF2F8' });
   const iw = [avail * 0.3, avail * 0.7];
-  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: b.info.map(([k, v]) => new TableRow({ cantSplit: true, children: [lab(k, iw[0]), cellOf([para([run(v, { bold: k === 'Report No.' })], { after: 0, line: 260 })], iw[1])] })) }));
+  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: b.info.filter(([k]) => k !== 'Report No.').map(([k, v]) => new TableRow({ cantSplit: true, children: [lab(k, iw[0]), cellOf([para([run(v, { bold: k === 'Report No.' })], { after: 0, line: 260 })], iw[1])] })) }));
   out.push(new Paragraph({ spacing: { before: 600, after: 120 }, keepNext: true, children: [new TextRun({ text: 'DOCUMENT APPROVAL', font: FONT, size: 18, bold: true, color: hex(NAVY), characterSpacing: 12 })] }));
   const s = b.signers;
   const w4 = [0.19, 0.27, 0.27, 0.27].map((x) => x * avail);
@@ -280,7 +372,7 @@ function modernCover(b, avail) {
   const row = (label, key, sign) => new TableRow({ cantSplit: true, height: { value: (sign ? 50 : 22) * TW, rule: 'atLeast' }, children: [lab(label, w4[0]), ...['prepared', 'reviewed', 'approved'].map((k, i) => val(sign ? s[k] : s[k][key], w4[i + 1], sign))] });
   out.push(new Table({ columnWidths: w4.map((x) => Math.round(x * TW)), rows: [
     new TableRow({ cantSplit: true, tableHeader: true, children: [head('', w4[0]), head('Prepared', w4[1]), head('Reviewed', w4[2]), head('Approved', w4[3])] }),
-    row('Name', 'name'), row('Position', 'position'), row('Date', 'date'), row('Sign', null, true),
+    row('Name', 'name'), row('Position', 'position'), row('Sign', null, true),
   ] }));
   return out;
 }
@@ -298,7 +390,6 @@ function cover(b, avail) {
     [{ text: '' }, { text: 'Prepared', bold: true }, { text: 'Reviewed', bold: true }, { text: 'Approved', bold: true }],
     [{ text: 'Name', bold: true }, { text: s.prepared.name }, { text: s.reviewed.name }, { text: s.approved.name }],
     [{ text: 'Position', bold: true }, { text: s.prepared.position }, { text: s.reviewed.position }, { text: s.approved.position }],
-    [{ text: 'Date', bold: true }, { text: s.prepared.date }, { text: s.reviewed.date }, { text: s.approved.date }],
     [{ text: 'Sign', bold: true }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
   ];
   const widths = [0.22, 0.26, 0.26, 0.26].map((x) => Math.round(x * avail * TW));
