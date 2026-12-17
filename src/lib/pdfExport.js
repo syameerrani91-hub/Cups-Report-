@@ -426,17 +426,18 @@ function modernCover(b, avail) {
     const aw = [avail * 0.2, avail * 0.8 / 3, avail * 0.8 / 3, avail * 0.8 / 3];
     return { stack: [
       { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
-      { absolutePosition: { x: 45, y: 180 }, columns: [{ width: avail, stack: [
-        C(f.heading, { fontSize: 24, bold: true, color: '#101828' }),
+      { absolutePosition: { x: 45, y: 175 }, columns: [{ width: avail, stack: [
+        C(f.heading, { fontSize: 26, bold: true, color: '#101828' }),
         C(f.technique, { fontSize: 15, bold: true, color: '#0B3A6E', characterSpacing: 0.6, margin: [0, 22, 0, 0] }),
-        C('on', { fontSize: 10, color: '#667085', margin: [0, 15, 0, 0] }),
-        C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 15, 0, 0] }),
-        C('at', { fontSize: 10, color: '#667085', margin: [0, 15, 0, 0] }),
-        C(f.platform, { fontSize: 13, bold: true, color: '#101828', margin: [0, 15, 0, 0] }),
-        ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 15, 0, 0] })] : []),
+        C('on', { fontSize: 10, color: '#667085', margin: [0, 18, 0, 0] }),
+        C(f.scope, { fontSize: 13, bold: true, color: '#101828', margin: [0, 18, 0, 0] }),
+        C('at', { fontSize: 10, color: '#667085', margin: [0, 18, 0, 0] }),
+        C(f.platform, { fontSize: 13, bold: true, color: '#101828', margin: [0, 18, 0, 0] }),
+        ...(f.line ? [C(f.line, { fontSize: 10, bold: true, color: '#0B3A6E', margin: [0, 18, 0, 0] })] : []),
         // PRELIMINARY / FINAL badge removed (user 2026-12-17 "ni buang")
-        { table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid, margin: [0, 58, 0, 0] },
       ] }] },
+      // project info sits right above the sign-off box (user 2026-12-17: no big empty gap between them)
+      { absolutePosition: { x: 45, y: 655 - 22 - body.length * 27.5 }, columns: [{ width: avail, table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid }] },
       // sign-off box sits low on the page (user 2026-12-17 "align dekat bawah sikit")
       { absolutePosition: { x: 45, y: 655 }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
         [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
