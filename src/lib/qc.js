@@ -1,6 +1,6 @@
 // Report validation. QC never changes data; it only reports.
 import { calcWallLoss, classify, parsePercent, parseNum, isBlank, pointKey, normLine, normPoint, referenceThickness } from './calc.js';
-import { recordClass, approvalValid, PHOTO_CATEGORIES, catLabel, reportNoOf } from './model.js';
+import { recordClass, isNDD, approvalValid, PHOTO_CATEGORIES, catLabel, reportNoOf } from './model.js';
 import { inferPoint } from './images.js';
 
 const CHECKS = [
@@ -72,12 +72,12 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
     const wl = parsePercent(r.wallLoss);
 
     if (type === 'PR') {
-      if (completed && isBlank(r.measuredThk)) add('error', 'thickness', `${L}: measured thickness missing (will print "Pending Verification")`, pt.id);
+      if (completed && !isNDD(r) && isBlank(r.measuredThk)) add('error', 'thickness', `${L}: measured thickness missing (will print "Pending Verification")`, pt.id);
       if (completed && isBlank(r.probe)) add('warning', 'thickness', `${L}: probe used not recorded`, pt.id);
     } else {
       if (isBlank(r.nominalWT) && r.refBasis !== 'verified') add(completed ? 'error' : 'warning', 'thickness', `${L}: nominal wall thickness missing`, pt.id);
       if (r.refBasis === 'verified' && isBlank(r.refWT)) add('error', 'thickness', `${L}: reference basis is "verified reference" but no reference thickness entered`, pt.id);
-      if (completed && isBlank(r.remainingWT)) add('error', 'thickness', `${L}: remaining wall thickness missing`, pt.id);
+      if (completed && !isNDD(r) && isBlank(r.remainingWT)) add('error', 'thickness', `${L}: remaining wall thickness missing`, pt.id);
       const c = calcWallLoss(r);
       if (c.error) add('error', 'calc', `${L}: ${c.error}`, pt.id);
       if (completed && c.value !== null) {
@@ -93,7 +93,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
     if (!completed && wl !== null) add('warning', 'results', `${L}: status is ${r.status} but a wall loss value (${wl}%) is recorded`, pt.id);
 
     // classification
-    if (completed && wl !== null) {
+    if (completed && wl !== null && !isNDD(r)) {
       const cl = classify(wl, p.criteria);
       if (cl.ambiguous && !r.classOverride) add('warning', 'class', `${L}: ${cl.reason}`, pt.id);
       const eff = recordClass(r, p.criteria).label;
@@ -104,6 +104,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
         if (m && eff && m[1].toLowerCase() !== eff.toLowerCase() && !r.classReported) add('error', 'class', `${L}: text mentions "${m[1]}" but classification is "${eff}"`, pt.id);
       }
     }
+    if (r.classOverride === 'NDD' && wl > 0) add('error', 'class', `${L}: classification NDD (No Defect Detected) but a wall loss of ${wl}% is recorded`, pt.id);
     if (!r.verified && /^import/.test(r.source || '')) add('warning', 'verify', `${L}: imported values not yet verified by user`, pt.id);
   }
 

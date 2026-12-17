@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import { calcWallLoss, parsePercent } from './calc.js';
-import { recordClass, reportNoOf } from './model.js';
+import { recordClass, reportNoOf, isNDD } from './model.js';
 import { runQC, resultSummary, diffRecord } from './qc.js';
 
 export function exportWorkbook(p) {
@@ -21,7 +21,7 @@ export function exportWorkbook(p) {
   const pr = [['No.', 'Line No.', 'Pipe Size', 'Location', 'Inspection Point', 'Measured Thickness (mm)', 'Probe Used', 'Surface Condition', 'Wall Loss (%)', 'Result Text', 'Indication Classification', 'Remarks', 'Inspection Status', 'Verified', 'Source']];
   p.points.forEach((pt, n) => {
     const r = p.prelim[pt.id] || {};
-    pr.push([n + 1, pt.lineNo, pt.pipeSize, pt.deck, pt.point, r.measuredThk, r.probe, r.surface, parsePercent(r.wallLoss) ?? '', r.resultText, recordClass(r, p.criteria).label, r.remarks, r.status, r.verified ? 'Yes' : 'No', r.source]);
+    pr.push([n + 1, pt.lineNo, pt.pipeSize, pt.deck, pt.point, isNDD(r) ? 'N/A' : r.measuredThk, r.probe, r.surface, isNDD(r) ? 'N/A' : parsePercent(r.wallLoss) ?? '', r.resultText, recordClass(r, p.criteria).label, r.remarks, r.status, r.verified ? 'Yes' : 'No', r.source]);
   });
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pr), 'Preliminary Data');
 
@@ -30,7 +30,8 @@ export function exportWorkbook(p) {
     p.points.forEach((pt, n) => {
       const r = p.final[pt.id] || {};
       const c = calcWallLoss(r);
-      fr.push([n + 1, pt.lineNo, pt.pipeSize, pt.deck, pt.point, r.nominalWT, r.refBasis === 'verified' ? 'Verified reference' : 'Nominal', r.refWT, r.remainingWT, c.value ?? '', parsePercent(r.wallLoss) ?? '', r.resultText, recordClass(r, p.criteria).label, r.surface, r.remarks, r.status, r.verified ? 'Yes' : 'No', r.verifiedNote]);
+      fr.push([n + 1, pt.lineNo, pt.pipeSize, pt.deck, pt.point, r.nominalWT, r.refBasis === 'verified' ? 'Verified reference' : 'Nominal', r.refWT, isNDD(r) ? 'N/A' : r.remainingWT, isNDD(r) ? 'N/A' : c.value ?? '', isNDD(r) ? 'N/A' : parsePercent(r.wallLoss) ?? '', // NDD: N/A (user 2026-12-17)
+       r.resultText, recordClass(r, p.criteria).label, r.surface, r.remarks, r.status, r.verified ? 'Yes' : 'No', r.verifiedNote]);
     });
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(fr), 'Final Data');
     const cmp = [['Pipe ID', 'Inspection Point', 'Preliminary Result', 'Final Result', 'Difference (pp)', 'Differences', 'Verification Status']];
