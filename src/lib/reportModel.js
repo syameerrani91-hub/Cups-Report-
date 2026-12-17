@@ -1,10 +1,10 @@
 // Builds a renderer-neutral report model from project data. Both the PDF and
 // the Word exporters render this same model, so preview == PDF == Word content.
 import { parsePercent, parseNum, isBlank, longDate, describeBand, bandFor, PENDING, detectClassText, classify, DEFAULT_CRITERIA } from './calc.js';
-import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, isNDD, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS, reportNoOf } from './model.js';
+import { EQUIPMENT_HEAD, defaultEquipment, DEFAULT_FR_TEXT, recordClass, isNDD, orderedPoints, resolveTokens, catLabel, approvalValid, FR_SECTIONS, reportNoOf, upgradeText, DEFAULT_PR_TEXT, deckCase } from './model.js';
 import { reportImage, blobDataUrl, dirLabel } from './images.js';
 import { runQC } from './qc.js';
-import { accent as accentOf, tint } from './color.js';
+import { accent as accentOf, tint, readable } from './color.js';
 
 const RED = '#FF0000';
 const HEAD_FILL = '#D9D9D9';
@@ -20,7 +20,7 @@ export async function buildReport(p, type) {
   const hidden = new Set((isFR ? p.sections.fr.hidden : p.sections.pr.hidden) || []);
   const tx = isFR ? p.text.fr : p.text.pr;
   const ds = isFR ? 'final' : 'prelim';
-  const R = (s) => resolveTokens(s, p, ds);
+  const R = (s) => resolveTokens(upgradeText(s), p, ds);
   const qc = runQC(p, type);
   const logos = { client: await blobDataUrl(p.logos.client, 900), contractor: await blobDataUrl(p.logos.contractor, 900) };
   const sig = async (s) => (s.signatureBlobId ? blobDataUrl(s.signatureBlobId, 500) : null);
@@ -35,7 +35,7 @@ export async function buildReport(p, type) {
     fileBase: (ri.reportNo || `${p.info.projectNo || 'CUPS'}-${type}`).replace(/[^\w.-]+/g, '_') + (ri.revision ? `_Rev${ri.revision}` : ''),
     reportNo: ri.reportNo,
     revision: ri.revision || '',
-    headerTitle: isFR ? 'Final Inspection Report' : R(tx.headerTitle),
+    headerTitle: isFR ? 'Final Inspection Report' : modern && (!tx.headerTitle || tx.headerTitle === DEFAULT_PR_TEXT.headerTitle) ? 'Preliminary Inspection Report' : R(tx.headerTitle), // Modern: PR header matches the FR one (critique v43)
     logos,
     legend: !isFR && !modern && !hidden.has('legend') ? legendTable(p) : null,
     draft: qc.errors > 0 || (isFR && !approvalValid(p)),
@@ -310,9 +310,9 @@ function frConclusion(p) {
     ...(cmp.length ? [`Compared with the previous campaign${p.info.prevCampaign ? ` (${p.info.prevCampaign})` : ''}: ${cmp.length} support${cmp.length > 1 ? 's' : ''} with a previous result; change from ${Math.min(...cmp) > 0 ? '+' : ''}${Math.min(...cmp)} to ${Math.max(...cmp) > 0 ? '+' : ''}${Math.max(...cmp)} percentage points. No corrosion rate is derived.`] : [])] });
   const sig = rows.filter((x) => (x.c.key === 'band' && bands.findIndex((b) => b.label === x.c.label) > 0) || x.c.key === 'unclassified').sort((a, b) => (wlOf(b) ?? -1) - (wlOf(a) ?? -1));
   if (sig.length) {
-    out.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Significant indications' }, { t: 'table', style: 'ledger', widths: [0.4, 1.8, 0.7, 0.9, 1.3], header: [['No', 'Line no.', 'Point', 'Wall loss', 'Classification'].map((t) => ({ text: t }))], body: sig.map((x) => {
+    out.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Significant indications' }, { t: 'table', widths: [0.4, 1.8, 0.7, 0.9, 1.3], header: [['No', 'Line No.', 'Point', 'Wall Loss', 'Classification'].map((t) => ({ text: t }))], body: sig.map((x) => {
       const t = tone(p, x.c);
-      return [{ text: String(p.points.indexOf(x.pt) + 1).padStart(2, '0'), color: '#98A2B3' }, { text: x.pt.lineNo || PENDING, bold: true, color: NAVY }, { text: compactPS(x.pt.point) }, { text: wlOf(x) === null ? PENDING : `${wlOf(x)}%`, bold: true, color: t.fg }, { text: t.label, pill: t }];
+      return [{ text: String(p.points.indexOf(x.pt) + 1), align: 'center' }, { text: x.pt.lineNo || PENDING, bold: true, color: NAVY }, { text: compactPS(x.pt.point) }, { text: wlOf(x) === null ? PENDING : `${wlOf(x)}%`, bold: true, color: t.fg }, { text: t.label, pill: t }];
     }), align: 'left', size: 8.5, fullWidth: true }] });
   } else out.push({ t: 'subheading', text: 'Significant indications' }, { t: 'bullets', items: [`No ${bands.slice(1).map((b) => b.label).join(' or ')} indications were found.`] });
   out.push({ t: 'subheading', text: 'Recommended follow-up actions (for client decision)' });
@@ -385,7 +385,7 @@ function prStatus(p, ri) {
 
 // Modern: tone (text colour + soft pill fill) per result category.
 function tone(p, k) {
-  if (k.key === 'band') { const b = bandFor(k.label, p.criteria); const fg = accentOf(b?.fill || '#555555'); return { fg, bg: tint(fg, 0.86), label: k.label }; }
+  if (k.key === 'band') { const b = bandFor(k.label, p.criteria); const acc = accentOf(b?.fill || '#555555'); const bg = tint(acc, 0.86); return { fg: readable(acc, bg), bg, label: k.label }; } // text darkened to >= 4.5:1 (critique v43)
   if (k.key === 'none' && k.ndd) return { fg: '#475467', bg: '#EEF0F4', label: 'NDD' };
   if (k.key === 'none') return { fg: '#2E7D32', bg: '#E7F4EA', label: 'No significant' };
   if (k.key === 'restricted') return { fg: '#475467', bg: '#EEF0F4', label: 'Restricted' };
@@ -470,7 +470,8 @@ function resultCell(p, rec, isFR) {
   if (wl === null) return rec.resultText ? { text: rec.resultText } : pend();
   const band = bandFor(cls.label, p.criteria);
   if (!cls.label) return { runs: [{ text: `${wl}% ` }, { text: '(Classification Pending Verification)', color: RED }] };
-  return { text: isFR ? `${wl}%` : `${wl}% ${cls.label} Indication`, fill: band?.fill, color: band?.text };
+  const strong = p.criteria.bands.findIndex((x) => x.label === cls.label) > 0; // Major / Severe bold, readable in B&W print
+  return { text: isFR ? `${wl}%` : `${wl}% ${cls.label} Indication`, fill: band?.fill, color: band?.text, bold: strong };
 }
 
 function remarksText(p, rec, isFR) {
@@ -489,7 +490,6 @@ function remarksText(p, rec, isFR) {
 // (user 2026-12-17: "nk tabel tu sama dgn yg prelim"); FR reads the final data,
 // remaining wall thickness goes in Measured Thickness, probe comes from the PR record.
 // Location typed in capitals (e.g. MEZZANINE DECK) prints in Title Case like the other columns (user 2026-12-17).
-const deckCase = (d) => { const t = String(d || '').trim(); return t && t === t.toUpperCase() && /[A-Z]{2}/.test(t) ? t.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t; };
 
 function prTable(p, ds = 'prelim') {
   const isFR = ds === 'final';

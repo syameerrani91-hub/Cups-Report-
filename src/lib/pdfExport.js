@@ -83,7 +83,7 @@ function modernHeader(model, pageW) {
     { columns: [
       { width: LW, stack: [zone(model.logos.client, 'left', 'CLIENT LOGO')] },
       { width: '*', stack: [
-        { text: model.headerTitle, bold: true, fontSize: model.type === 'FR' ? 14 : 12, color: NAVY, alignment: 'center', margin: [0, 12, 0, 0] },
+        { text: model.headerTitle, bold: true, fontSize: 14, color: NAVY, alignment: 'center', margin: [0, 12, 0, 0] },
       ] },
       { width: LW, stack: [zone(model.logos.contractor, 'right', 'VELOSI LOGO')] },
     ], columnGap: 10 },
@@ -102,7 +102,7 @@ function header(model, pageW) {
     layout: { ...LINE, hLineWidth: () => 1, vLineWidth: (i) => (isFR || i === 0 || i === 3 ? 1 : 0) },
   };
   if (!model.legend) return bar;
-  return { stack: [bar, { ...table(model.legend, pageW - 90), margin: [45, 14, 45, 0] }] };
+  return { stack: [bar, (({ outerW, ...t }) => ({ ...t, margin: [45, 14, 45, 0] }))(table(model.legend, pageW - 90))] };
 }
 
 function cellNode(c, size, align) {
@@ -139,7 +139,11 @@ function cellNode(c, size, align) {
 function table(b, avail) {
   const total = b.fullWidth ? avail : Math.min(avail, b.maxWidth || avail);
   const sum = b.widths.reduce((a, x) => a + x, 0);
-  const widths = b.widths.map((x) => (x / sum) * total - 6.75);
+  // per-column overhead = left+right padding + vertical line of the layout used below, so the table never runs past the margin
+  const n = b.widths.length;
+  const pad = b.style === 'ledger' ? 9 : MOD ? 8 : 6, vl = b.style === 'ledger' || MOD ? 0.5 : 0.75;
+  const inner = total - n * pad - (n + 1) * vl;
+  const widths = b.widths.map((x) => (x / sum) * inner);
   const size = b.size || 9;
   if (b.style === 'ledger') {
     // clean ledger: light header with a navy rule, hairline row dividers, column lines (user 2026-12-17)
@@ -147,6 +151,7 @@ function table(b, avail) {
     const body = (b.body || []).map((r) => r.map((c) => cellNode(c, size, b.align || 'left')));
     const hr = header.length;
     return {
+      outerW: total,
       table: { widths, headerRows: hr, dontBreakRows: true, keepWithHeaderRows: 1, body: [...header, ...body] },
       layout: { hLineWidth: (i, node) => (i === 0 ? 0.5 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === 0 ? '#D9DEE6' : i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0.5, vLineColor: () => '#D9DEE6', paddingTop: () => (b.tight ? 2.2 : 3.5), paddingBottom: () => (b.tight ? 1.8 : 3), paddingLeft: () => 4.5, paddingRight: () => 4.5 },
     };
@@ -156,6 +161,7 @@ function table(b, avail) {
   const body = (b.body || []).map((r, ri) => r.map((c) => cellNode(MOD && !c.fill && ri % 2 === 1 ? { ...c, fill: '#F4F6FA' } : c, size, b.align || 'left')));
   if (b.dense) [...header, ...body].forEach((r) => r.forEach((n) => { n.margin = [1, 1, 1, 1]; }));
   return {
+    outerW: total,
     table: { widths, headerRows: b.repeatHeader ? header.length : header.length ? header.length : 0, dontBreakRows: true, keepWithHeaderRows: 1, body: [...header, ...body], heights: b.rowHeight && !MOD ? () => b.rowHeight : undefined },
     layout: MOD ? (b.dense ? { ...MLINE, paddingTop: () => 2, paddingBottom: () => 2 } : MLINE) : LINE,
   };
@@ -181,7 +187,7 @@ function block(b, avail, model, topMargin) {
     case 'callout': return { table: { widths: ['*'], body: [[{ text: b.text, bold: true, fontSize: 10, color: b.color, fillColor: b.fill, margin: [10, 7, 10, 7] }]] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 4 : 0), vLineColor: () => b.color }, margin: [0, 0, 0, 4] };
     case 'kpis': {
       const n = b.items.length;
-      if (b.compact) return { table: { widths: Array(n).fill((avail - n * 8) / n), body: [b.items.map((k) => ({ columns: [{ width: 'auto', text: String(k.value), fontSize: 13, bold: true, color: k.color }, { width: '*', text: k.label, fontSize: 7, color: k.color, margin: [5, 3, 0, 0] }], fillColor: k.fill, margin: [6, 3, 4, 3] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF' } };
+      if (b.compact) return { table: { widths: Array(n).fill((avail - 6 * (n - 1)) / n), /* white 6pt gaps between tiles, no padding: strip ends at the margin (critique v43) */ body: [b.items.map((k) => ({ columns: [{ width: 'auto', text: String(k.value), fontSize: 13, bold: true, color: k.color }, { width: '*', text: k.label, fontSize: 7, color: k.color, margin: [5, 3, 0, 0] }], fillColor: k.fill, margin: [6, 3, 4, 3] }))] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 || i === n ? 0 : 6), vLineColor: () => '#FFFFFF', paddingLeft: () => 0, paddingRight: () => 0 } };
       // Slim summary strip: one bordered row; each cell = coloured marker, number, label.
       const cells = b.items.map((k) => {
         const ac = k.hero ? NAVY : (k.accent || k.color);
@@ -207,21 +213,16 @@ function block(b, avail, model, topMargin) {
     }
     case 'legendCards': return legendCards(b, avail);
     case 'banner': {
-      const gw = 150;
-      const pct = b.wl === null || b.wl === undefined ? null : Math.max(0, Math.min(100, b.wl));
-      const gauge = pct === null ? { text: b.thk || '', fontSize: 9, color: '#333', alignment: 'right', margin: [0, 8, 4, 0] } : { stack: [
-        { text: [{ text: `${b.wl}%`, bold: true, fontSize: 16 }, { text: '  wall loss', fontSize: 8 }], color: '#111', alignment: 'right' },
-        { canvas: [{ type: 'rect', x: 0, y: 2, w: gw, h: 7, color: '#FFFFFF', lineColor: '#888', lineWidth: 0.5 }, { type: 'rect', x: 0, y: 2, w: (gw * pct) / 100, h: 7, color: '#333333' }], alignment: 'right' },
-        { text: b.thk, fontSize: 7.5, color: '#333', alignment: 'right', margin: [0, 2, 0, 0] },
-      ] };
-      return { table: { widths: ['*', gw + 8], body: [[{ stack: [{ text: b.title, bold: true, fontSize: 12, color: b.color }, { text: b.sub || '', fontSize: 8.5, color: b.color, margin: [0, 3, 0, 0] }], margin: [10, 8, 4, 8] }, { ...gauge, margin: [0, 8, 10, 8] }]] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 5 : 0), vLineColor: () => NAVY, fillColor: () => b.fill } };
+      // critique v43: wall loss / thickness are in the table right below, so the banner shows only the classification and action
+      return { table: { widths: ['*'], body: [[{ stack: [{ text: b.title, bold: true, fontSize: 12, color: b.color }, { text: b.sub || '', fontSize: 8.5, color: b.color, margin: [0, 3, 0, 0] }], margin: [10, 8, 4, 8] }]] }, layout: { hLineWidth: () => 0, vLineWidth: (i) => (i === 0 ? 5 : 0), vLineColor: () => NAVY, fillColor: () => b.fill } };
     }
     case 'para': return { text: b.text, bold: !!b.bold, color: b.color, fontSize: b.size || 10, alignment: b.justify ? 'justify' : 'left', lineHeight: 1.35, margin: [8, 0, 0, 8] };
-    case 'bullets': return { ul: b.items.map((t) => ({ text: t, margin: [0, 0, 0, 3] })), fontSize: 10, lineHeight: 1.35, alignment: 'justify', margin: [b.indent || 14, 0, 0, 10] };
+    case 'bullets': return { ul: b.items.map((t) => ({ text: t, margin: [0, 0, 0, 3] })), fontSize: 10, lineHeight: 1.35, alignment: MOD ? 'left' : 'justify', margin: [b.indent || 14, 0, 0, 10] };
     case 'spacer': return { text: '', margin: [0, b.h || 0, 0, 0] };
     case 'table': {
       const t = table(b, avail);
-      const width = t.table.widths.reduce((a, x) => a + x + 6.75, 0);
+      const width = t.outerW || t.table.widths.reduce((a, x) => a + x + 6.75, 0);
+      delete t.outerW;
       return center(t, width, avail);
     }
     case 'psTitle': return { stack: [
@@ -234,13 +235,14 @@ function block(b, avail, model, topMargin) {
     case 'scanRow': {
       // one scan: bigger and centred (user request); two scans: side by side
       // wide scan image (B-scan | A-scan side by side, 2026-12-17): one per row, full width
-      const wide = b.items.some((it) => it.img && (it.img.width || 0) / (it.img.height || 1) > 1.4);
+      // a missing scan is drawn in the same wide shape as today's scan image, so the page looks the same once it is uploaded
+      const wide = b.items.some((it) => (it.img && (it.img.width || 0) / (it.img.height || 1) > 1.4) || (it.missing && b.items.length === 1));
       if (wide && b.items.length > 1) return { stack: b.items.map((it) => block({ ...b, items: [it], wideN: b.items.length }, avail, model, topMargin)) };
       const one = b.items.length === 1, gap = 10, cw = wide ? avail : one ? avail * 0.56 : (avail - gap) / 2, fitH = wide ? (b.wideN > 1 ? 200 : 215) : one ? 205 : 185;
       const cell = (it) => {
         const chip = it.direction ? { text: ` ${it.direction === 'upstream' ? 'UPSTREAM' : 'DOWNSTREAM'} `, bold: true, color: '#FFFFFF', background: it.direction === 'upstream' ? ACCENT : NAVY, fontSize: 7.5 } : null;
         const head = { text: chip ? [chip, { text: '  ' + it.title, fontSize: 8.5, color: '#344054' }] : { text: it.title, fontSize: 8.5, color: '#344054' }, margin: [0, 0, 0, 4] };
-        if (it.missing) return { stack: [head, { table: { widths: [cw - 8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 10 }, { text: 'Pending Verification', fontSize: 8, color: '#C00000', margin: [0, 4, 0, 0] }], alignment: 'center', margin: [0, 90, 0, 90], fillColor: '#FFF4F4' }]] }, layout: MLINE }] };
+        if (it.missing) return { stack: [head, { table: { widths: [cw - 8], body: [[{ stack: [{ text: 'CUPS SCAN IMAGE MISSING', bold: true, color: '#C00000', fontSize: 10 }, { text: 'Pending Verification', fontSize: 8, color: '#C00000', margin: [0, 4, 0, 0] }], alignment: 'center', margin: [0, wide ? fitH / 2 - 14 : 90, 0, wide ? fitH / 2 - 14 : 90], fillColor: '#FFF4F4' }]] }, layout: MLINE }] };
         return { stack: [head, { table: { widths: [cw - 8], body: [[{ image: it.img.dataUrl, width: Math.min(cw - 16, fitH * ((it.img.width || 4) / (it.img.height || 3))), alignment: 'center', margin: [0, 2, 0, 2] }]] }, layout: MLINE }] };
       };
       const cols = b.items.map((it) => ({ width: cw, ...cell(it) }));

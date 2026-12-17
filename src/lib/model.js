@@ -59,6 +59,13 @@ export const projectBaseNo = (no) => String(no || '').trim().replace(/(-CUPS)?-(
 export const reportNoOf = (p, type) => { const base = projectBaseNo(p?.info?.projectNo); return base ? `${base}-CUPS-${String(type).toUpperCase()}-001` : ''; };
 const reportInfo = (rev = 'A') => ({ reportNo: '', revision: rev, prepared: signer(), reviewed: signer(), approved: signer() });
 
+// Older projects saved the original template wording; these are swapped for the corrected text when a report is built.
+export const LEGACY_TEXT = new Map([
+  ['A total of {{total}} pipe support were inspected with Corrosion Under Pipe Support (CUPS) technique at {{platform}} platform as per client requirement. Of these, {{indications}} pipe support was observe the wall loss while {{restricted}} pipe support had restricted scan area due to the limited access for the probe and the rest of the pipe support was inspected successfully.', 'A total of {{total}} pipe supports were inspected using the Corrosion Under Pipe Support (CUPS) technique at {{platform}} platform as per client requirement. Of these, wall loss was observed at {{indications}} pipe support(s), {{restricted}} pipe support(s) had a restricted scan area due to limited probe access, and the remaining pipe supports were inspected successfully.'],
+  ['The remaining pipe support to be continued monitored in future inspection within next opportunity.', 'The pipe supports shall continue to be monitored in future inspections at the next opportunity.'],
+]);
+export const upgradeText = (t) => (typeof t === 'string' && LEGACY_TEXT.has(t) ? LEGACY_TEXT.get(t) : t);
+
 export const DEFAULT_FR_TEXT = {
   exec: 'A Corrosion Under Pipe Support (CUPS) technique using guided ultrasonic wave was carried out on selected piping with pipe supports at {{client}} ({{platform}}). A total of {{total}} pipe supports were inspected, with {{indications}} of them showing significant signs of localized corrosion or metal loss at the time of inspection and {{restricted}} pipe supports had restricted scan areas due to limited access for the probe. Please refer to Inspection Summary for further details.',
   intro: 'As requested by {{client}} ({{platform}}), Corrosion Under Pipe Support (CUPS) was carried out on selected piping with pipe supports at {{client}} ({{platform}}).\n\nThe inspection team was mobilised to {{location}}, on {{mobDate}}, whereby the above inspection was carried out from {{startDate}} till {{endDate}} at {{client}} ({{platform}}).',
@@ -72,8 +79,8 @@ export const DEFAULT_FR_TEXT = {
   ],
   conclusionIntro: 'Based on the inspection result the following conclusion shall be applied:',
   conclusion: [
-    'A total of {{total}} pipe support were inspected with Corrosion Under Pipe Support (CUPS) technique at {{platform}} platform as per client requirement. Of these, {{indications}} pipe support was observe the wall loss while {{restricted}} pipe support had restricted scan area due to the limited access for the probe and the rest of the pipe support was inspected successfully.',
-    'The remaining pipe support to be continued monitored in future inspection within next opportunity.',
+    'A total of {{total}} pipe supports were inspected using the Corrosion Under Pipe Support (CUPS) technique at {{platform}} platform as per client requirement. Of these, wall loss was observed at {{indications}} pipe support(s), {{restricted}} pipe support(s) had a restricted scan area due to limited probe access, and the remaining pipe supports were inspected successfully.',
+    'The pipe supports shall continue to be monitored in future inspections at the next opportunity.',
   ],
   acceptance: [
     'The acceptance criteria shall be determined by the client since this inspection has been carried out with the agreed conditions as discussed in pre-mobilised meeting. Hence, if there is any sign of significant indications present at the inspected areas shall highlight to the client.',
@@ -420,3 +427,6 @@ export function demoProject() {
 }
 
 export { normLine, normPoint, pointKey };
+
+// Location shown in Title Case when it was typed all in capitals (e.g. SUMP/SEA DECK -> Sump/Sea Deck).
+export const deckCase = (d) => { const t = String(d || '').trim(); return t && t === t.toUpperCase() && /[A-Z]{2}/.test(t) ? t.toLowerCase().replace(/(^|[\s/(-])([a-z])/g, (m, a, b) => a + b.toUpperCase()) : t; };

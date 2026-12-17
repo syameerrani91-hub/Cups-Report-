@@ -15,6 +15,13 @@ export function Text({ value, onChange, placeholder, type = 'text', ...rest }) {
   return <input type={type} value={value ?? ''} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} {...rest} />;
 }
 
+// One-line text box that wraps and grows instead of cutting long text off (Results Table, critique v43).
+export function WrapText({ value, onChange, className = '', ...rest }) {
+  const ref = React.useRef(null);
+  React.useLayoutEffect(() => { const el = ref.current; if (el) { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; } });
+  return <textarea ref={ref} rows={1} value={value ?? ''} className={`wrap-in ${className}`} onChange={(e) => onChange(e.target.value.replace(/\n/g, ' '))} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} {...rest} />;
+}
+
 export function Area({ value, onChange, rows = 4, ...rest }) {
   return <textarea rows={rows} value={value ?? ''} onChange={(e) => onChange(e.target.value)} {...rest} />;
 }

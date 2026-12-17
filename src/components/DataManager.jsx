@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Card, Badge, Text } from './ui.jsx';
-import { addPoint, recordClass, isNDD, NDD, STATUSES, SURFACES, REMARK_OPTIONS, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
+import { Card, Badge, Text, WrapText } from './ui.jsx';
+import { addPoint, recordClass, isNDD, NDD, STATUSES, SURFACES, REMARK_OPTIONS, deckCase, emptyFinal, emptyPrelim, createFinalFromPrelim } from '../lib/model.js';
 import { calcWallLoss, classify, parsePercent, PENDING } from '../lib/calc.js';
 import { exportWorkbook, download } from '../lib/xlsxExport.js';
 
@@ -51,6 +51,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
   const add = () => update((d) => { const last = d.points[d.points.length - 1]; addPoint(d, { lineNo: '', pipeSize: last?.pipeSize || '', deck: last?.deck || '', point: 'PS-1' }); });
   const verifyAll = () => setVerified(vis.map((pt) => pt.id), true);
 
+  const remarkOpts = [...new Set([...REMARK_OPTIONS, ...Object.values(p.prelim || {}), ...Object.values(p.final || {})].map((x) => (typeof x === 'string' ? x : x && x.remarks) || '').map((x) => x.trim()).filter(Boolean))];
   const vis = p.points.filter((pt) => !q || `${pt.lineNo} ${pt.point} ${pt.deck}`.toLowerCase().includes(q.toLowerCase()));
   const bandOpts = ['', ...p.criteria.bands.map((b) => b.label)];
 
@@ -89,14 +90,11 @@ export default function DataManager({ project: p, update, toast, setView }) {
             </div>
           )}
           {/* Remarks: pick a standard remark or type a new one; remarks already used in this project are offered too */}
-          <datalist id="remark-options">
-            {[...new Set([...REMARK_OPTIONS, ...Object.values(p.prelim || {}), ...Object.values(p.final || {})].map((x) => (typeof x === 'string' ? x : x && x.remarks) || '').map((x) => x.trim()).filter(Boolean))].map((x) => <option key={x} value={x} />)}
-          </datalist>
           <table className="tbl data fit flat">
             <colgroup>
-              <col style={{ width: 26 }} /><col style={{ width: 34 }} /><col className="c-line" /><col style={{ width: 50 }} /><col style={{ width: 50 }} />
-              <col style={{ width: 124 }} /><col style={{ width: 64 }} /><col style={{ width: 72 }} /><col style={{ width: 54 }} /><col style={{ width: 106 }} />
-              <col className="c-text" /><col className="c-text" /><col style={{ width: 104 }} /><col style={{ width: 62 }} /><col style={{ width: 24 }} />
+              <col style={{ width: 26 }} /><col style={{ width: 34 }} /><col className="c-line" /><col style={{ width: 46 }} /><col style={{ width: 46 }} />
+              <col style={{ width: 138 }} /><col style={{ width: 58 }} /><col style={{ width: 66 }} /><col style={{ width: 50 }} /><col style={{ width: 98 }} />
+              <col className="c-text" /><col className="c-text" /><col style={{ width: 108 }} /><col style={{ width: 58 }} /><col style={{ width: 24 }} />
             </colgroup>
             <thead>
               <tr>
@@ -125,7 +123,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
                     <td className="nowrap"><div className="no-cell">{i + 1}
                       <div className="mv"><button className="btn tiny ghost mv-b" title="Move up" aria-label="Move up" onClick={() => move(i, -1)}>▲</button><button className="btn tiny ghost mv-b" title="Move down" aria-label="Move down" onClick={() => move(i, 1)}>▼</button></div></div>
                     </td>
-                    <td><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={`fw strong ${pt.lineNo ? '' : 'req'}`} placeholder="Line no." title={pt.lineNo || ''} /></td>
+                    <td><WrapText value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={`fw strong ${pt.lineNo ? '' : 'req'}`} placeholder="Line no." /></td>
                     <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={`fw num ${pt.point ? '' : 'req'}`} placeholder="PS" /></td>
                     <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="fw num" placeholder="—" /></td>
                     <td><DeckSelect value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} extra={p.points.map((x) => x.deck)} /></td>
@@ -135,8 +133,8 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       <Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className={`fw num strong ${calcMismatch ? 'warn-in' : ''}`} placeholder={isNDD(r) ? 'N/A' : '—'} title={calc.value !== null ? `Worked out from nominal / remaining: ${calc.value.toFixed(1)}%${calcMismatch ? ' - differs from the value entered' : ''}` : ''} />
                     </td>
                     <td><ClassPick r={r} cls={cls} wl={wl} crit={crit} p={p} onChange={(v) => setRec(pt.id, 'classOverride', v)} /></td>
-                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'Restricted scan area' : '—'} title={r.resultText || ''} /></td>
-                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="fw" list="remark-options" placeholder="—" title={r.remarks || ''} /></td>
+                    <td><WrapText value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="fw" placeholder={restricted ? 'Restricted scan area' : '—'} /></td>
+                    <td><RemarkPick value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} options={remarkOpts} /></td>
                     <td><select className="fw" value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="">—</option>{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
                     <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => setVerified([pt.id], e.target.checked)} title={r.source} /></td>
                     <td><button className="btn tiny ghost danger del-x" title="Delete this row" aria-label="Delete row" onClick={() => del(pt)}>✕</button></td>
@@ -190,8 +188,21 @@ export function DeckSelect({ value, onChange, extra = [] }) {
   return (
     <select className={`fw ${cur ? '' : 'empty-sel'}`} value={cur} onChange={(e) => { if (e.target.value === '__other') setTyping(true); else onChange(e.target.value); }}>
       <option value="">Choose deck…</option>
-      {known.map((k) => <option key={k} value={k}>{k}</option>)}
+      {known.map((k) => <option key={k} value={k}>{deckCase(k)}</option>)}
       <option value="__other">Other (type)…</option>
     </select>
+  );
+}
+
+// Remarks: text that wraps (never cut off) plus a small list button with the standard remarks and those already used.
+function RemarkPick({ value, onChange, options }) {
+  return (
+    <div className="remark-pick">
+      <WrapText value={value} onChange={onChange} className="fw" placeholder="—" />
+      <select className="rp-list" value="" title="Pick a standard remark" aria-label="Pick a standard remark" onChange={(e) => e.target.value && onChange(e.target.value)}>
+        <option value="">Pick a remark…</option>
+        {options.map((x) => <option key={x} value={x}>{x}</option>)}
+      </select>
+    </div>
   );
 }
