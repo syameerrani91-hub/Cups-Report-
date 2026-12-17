@@ -570,7 +570,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         if (photo) d.photos.push({ ...photo, pointId: pid });
         const x = d.isonic.find((y) => y.id === e.id);
         Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp, snapLayout: SNAPSHOT_LAYOUT });
-        return applyIsonicToPoint(d, pid);
+        return applyIsonicToPoint(d, pid, { latest: true }); // newest edit wins in the Results Table
       };
       const res = mutate(structuredClone(project)); // same change on a copy, to report what happened
       update(mutate);
