@@ -427,10 +427,10 @@ function modernCover(b, avail) {
         ]] }, layout: 'noBorders', margin: [0, 18, 0, 0] },
       ] }] },
       // project details inside the navy panel, under the report no. (user 2026-12-17)
-      { absolutePosition: { x: 45, y: 430 }, columns: [{ width: avail, table: { widths: [avail * 0.31 - 2.5, avail * 0.23 - 2.5, avail * 0.12 - 2.5, avail * 0.34 - 2.5], body: [tiles4.map(([k, v]) => ({ stack: [
-        { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#7FB2FF', characterSpacing: 0.9 },
-        { text: v || '-', fontSize: 10, bold: true, color: '#FFFFFF', margin: [0, 4, 0, 0] },
-      ], margin: [10, 8, 6, 8] }))] }, layout: { hLineWidth: (i) => (i === 0 ? 0.6 : 0.6), vLineWidth: (i) => (i === 0 ? 3 : 0.6), vLineColor: (i) => (i === 0 ? '#3D8BFF' : '#2A4A78'), hLineColor: () => '#2A4A78', fillColor: () => '#13294B', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }] },
+      { absolutePosition: { x: 45, y: 382 }, columns: [{ width: 330, table: { widths: [112, 206], body: tiles4.map(([k, v]) => [
+        { text: k.toUpperCase(), fontSize: 6.8, bold: true, color: '#7FB2FF', characterSpacing: 0.9, margin: [10, 7, 4, 5] },
+        { text: v || '-', fontSize: 10, bold: true, color: '#FFFFFF', margin: [4, 5, 6, 5] },
+      ]) }, layout: { hLineWidth: () => 0.6, vLineWidth: (i) => (i === 0 ? 3 : 0), vLineColor: () => '#3D8BFF', hLineColor: () => '#2A4A78', fillColor: () => '#13294B', paddingLeft: () => 0, paddingRight: () => 0, paddingTop: () => 0, paddingBottom: () => 0 } }] },
       { absolutePosition: { x: 45, y: 552 }, columns: [{ width: avail, stack: [
         { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
         { ...approval(w4), unbreakable: false },
