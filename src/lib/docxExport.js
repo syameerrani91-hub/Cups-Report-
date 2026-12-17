@@ -244,7 +244,7 @@ function blocks(b, avail) {
       else out.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [img(b.img, avail * 0.95, b.half ? 285 : 560)] }));
       return out;
     }
-    case 'cover': return MOD ? modernCover(b, avail) : cover(b, avail);
+    case 'cover': return MOD ? (b.formal ? formalCover(b, avail) : modernCover(b, avail)) : cover(b, avail);
     case 'subheading': return [para([new TextRun({ text: b.text.toUpperCase(), font: FONT, size: 19, bold: true, color: hex(NAVY), characterSpacing: 12 })], { before: 200, after: 100, keepNext: true })];
     case 'group': return b.blocks.flatMap((x) => blocks(x.t === 'table' ? { ...x, keep: true } : x, avail));
     case 'pagebreak': return [new Paragraph({ children: [new PageBreak()] })];
@@ -302,6 +302,44 @@ function blocks(b, avail) {
     }
     default: return [];
   }
+}
+
+// Formal centred cover, same layout as the PDF (user 2026-12-17).
+function formalCover(b, avail) {
+  const f = b.formal, s = b.signers, out = [];
+  const C = AlignmentType.CENTER;
+  const half = avail / 2;
+  const lc = (l, name, ph, right) => new TableCell({ borders: noBorders, verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(half * TW), type: WidthType.DXA }, children: [
+    new Paragraph({ alignment: right ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { after: 0 }, children: l ? [img(l, 150, 46)] : b.draft || !name ? [run(`${ph} LOGO`, { size: 7, bold: true, color: '#A7AFBD' })] : [run(name, { size: 11, bold: true, color: NAVY })] }),
+  ] });
+  out.push(new Table({ columnWidths: [half, half].map((x) => Math.round(x * TW)), rows: [new TableRow({ children: [lc(b.clientLogo, b.clientName, 'CLIENT'), lc(b.contractorLogo, b.contractorName, 'CONTRACTOR', true)] })] }));
+  const ctr = (t, o, before, after) => para([run(t, o)], { align: C, before, after, line: 280 });
+  out.push(ctr(f.heading, { size: 22, bold: true, color: '#101828' }, 1500, 0));
+  out.push(new Paragraph({ alignment: C, spacing: { before: 120, after: 280 }, children: [new TextRun({ text: '\u2014'.repeat(9), font: FONT, size: 28, bold: true, color: '0B3A6E' })] }));
+  out.push(ctr(f.technique, { size: 15, bold: true, color: '#0B3A6E' }, 0, 220));
+  out.push(ctr('on', { size: 10, color: '#667085' }, 0, 220));
+  out.push(ctr(f.scope, { size: 13, bold: true, color: '#101828' }, 0, 220));
+  out.push(ctr('at', { size: 10, color: '#667085' }, 0, 220));
+  out.push(ctr(f.platform, { size: 13, bold: true, color: '#101828' }, 0, 220));
+  if (f.line) out.push(ctr(f.line, { size: 10, bold: true, color: '#0B3A6E' }, 0, 220));
+  out.push(para([], { after: 700 }));
+  const gb = { style: BorderStyle.SINGLE, size: 4, color: '98A2B3' };
+  const gB = { top: gb, bottom: gb, left: gb, right: gb };
+  const cell = (t, w, o = {}) => new TableCell({ borders: gB, columnSpan: o.span, shading: shade(o.fill), verticalAlign: VerticalAlign.CENTER, width: { size: Math.round(w * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 110, right: 90 }, children: [para(o.img !== undefined ? (o.img ? [img(o.img, 90, 30)] : []) : [run(t || (o.lab ? '' : '-'), { size: 8.5, bold: !!o.bold, color: o.color || '#1D2939' })], { after: 0, line: 250, align: o.center ? C : AlignmentType.LEFT })] });
+  const iw = [0.18, 0.32, 0.18, 0.32].map((x) => x * avail);
+  const L = (t, w) => cell(t, w, { bold: true, fill: '#E6EBF2', lab: true });
+  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: f.rows.map((r) => new TableRow({ cantSplit: true, children: r.length === 2 ? [L(r[0], iw[0]), cell(r[1], iw[1] + iw[2] + iw[3], { span: 3 })] : [L(r[0], iw[0]), cell(r[1], iw[1]), L(r[2], iw[2]), cell(r[3], iw[3])] })) }));
+  out.push(para([], { after: 500 }));
+  const aw = [0.2, 0.8 / 3, 0.8 / 3, 0.8 / 3].map((x) => x * avail);
+  const H = (t, w) => cell(t, w, { bold: true, fill: '#0B3A6E', color: '#FFFFFF', center: true, lab: true });
+  const R = (lab, vals, sign) => new TableRow({ cantSplit: true, height: { value: (sign ? 50 : 22) * TW, rule: 'atLeast' }, children: [L(lab, aw[0]), ...vals.map((v, i) => (sign ? cell('', aw[i + 1], { img: v.img || null }) : cell(v, aw[i + 1], { center: true, lab: true })))] });
+  out.push(new Table({ columnWidths: aw.map((x) => Math.round(x * TW)), rows: [
+    new TableRow({ cantSplit: true, children: [H('', aw[0]), H('Prepared by', aw[1]), H('Reviewed by', aw[2]), H('Approved by', aw[3])] }),
+    R('Name', [s.prepared.name, s.reviewed.name, s.approved.name]),
+    R('Position', [s.prepared.position, s.reviewed.position, s.approved.position]),
+    R('Sign', [s.prepared, s.reviewed, s.approved], true),
+  ] }));
+  return out;
 }
 
 function modernCover(b, avail) {
