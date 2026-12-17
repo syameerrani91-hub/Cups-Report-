@@ -421,7 +421,7 @@ function modernCover(b, avail) {
         { text: b.modernSub, fontSize: 12, color: '#475467', margin: [22, 14, 0, 0] },
         // report information block, three layouts (user 2026-12-17: darker background, "not project details")
         { text: 'REPORT INFORMATION', fontSize: 7.5, bold: true, color: '#3D8BFF', characterSpacing: 1.6, margin: [22, 30, 0, 8] },
-        coverDetails(b.coverDetails || 'slate', det, avail),
+        coverDetails(b.coverDetails || 'grid', det, avail),
       ] }] },
       { absolutePosition: { x: 45, y: 520 }, columns: [{ width: avail, stack: [
         { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 8.5, color: NAVY, characterSpacing: 1.2, margin: [0, 6, 0, 8] },
