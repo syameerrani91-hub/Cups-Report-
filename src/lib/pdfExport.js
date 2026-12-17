@@ -424,6 +424,7 @@ function modernCover(b, avail) {
     const RL = (t) => ({ text: t, bold: true, fontSize: 8.5, color: '#1D2939', fillColor: '#E6EBF2', margin: [6, 6, 4, 6] });
     const RV = (t) => ({ text: t || '', fontSize: 8.5, alignment: 'center', margin: [2, 6, 2, 6] });
     const aw = [avail * 0.2, avail * 0.8 / 3, avail * 0.8 / 3, avail * 0.8 / 3];
+    const sigBig = (x) => (x.img ? { image: x.img.dataUrl, fit: [120, 60], alignment: 'center', margin: [0, 6, 0, 6] } : { text: ' ', margin: [0, 30, 0, 30] });
     return { stack: [
       { absolutePosition: { x: 45, y: 36 }, columns: [lg(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, lg(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
       { absolutePosition: { x: 45, y: 175 }, columns: [{ width: avail, stack: [
@@ -437,13 +438,13 @@ function modernCover(b, avail) {
         // PRELIMINARY / FINAL badge removed (user 2026-12-17 "ni buang")
       ] }] },
       // project info sits right above the sign-off box (user 2026-12-17: no big empty gap between them)
-      { absolutePosition: { x: 45, y: 655 - 22 - body.length * 27.5 }, columns: [{ width: avail, table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid }] },
+      { absolutePosition: { x: 45, y: 620 - 22 - body.length * 27.5 }, columns: [{ width: avail, table: { widths: [avail * 0.18, avail * 0.32, avail * 0.18, avail * 0.32].map((w) => w - 1.2), body }, layout: grid }] },
       // sign-off box sits low on the page (user 2026-12-17 "align dekat bawah sikit")
-      { absolutePosition: { x: 45, y: 655 }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
+      { absolutePosition: { x: 45, y: 620 }, columns: [{ width: avail, table: { widths: aw.map((w) => w - 1.2), body: [
         [H(''), H('Prepared by'), H('Reviewed by'), H('Approved by')],
         [RL('Name'), RV(s.prepared.name), RV(s.reviewed.name), RV(s.approved.name)],
         [RL('Position'), RV(s.prepared.position), RV(s.reviewed.position), RV(s.approved.position)],
-        [{ ...RL('Sign'), margin: [6, 16, 4, 16] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
+        [{ ...RL('Sign'), margin: [6, 34, 4, 34] }, sigBig(s.prepared), sigBig(s.reviewed), sigBig(s.approved)], // taller sign row (user 2026-12-17)
       ] }, layout: grid }] },
     ] };
   }
