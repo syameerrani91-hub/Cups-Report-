@@ -474,16 +474,11 @@ function coverBackground(style, size) {
   if (style === 'minimal') {
     // white logo strip on top, then a navy "blueprint" panel with a line drawing of a pipe on a
     // pipe support, the CUPS probe and its beam path to the contact zone (user 2026-12-17)
-    const T = 118, B = 520, C = '#7FA8DD', HI = '#5FA2FF', OR = '#FF8A3D';
-    const grid = [];
-    for (let x = 0; x <= W; x += 20) grid.push({ type: 'line', x1: x, y1: T, x2: x, y2: B, lineWidth: x % 100 ? 0.25 : 0.5, lineColor: x % 100 ? '#152C52' : '#1C3963' });
-    for (let y = T; y <= B; y += 20) grid.push({ type: 'line', x1: 0, y1: y, x2: W, y2: y, lineWidth: (y - T) % 100 ? 0.25 : 0.5, lineColor: (y - T) % 100 ? '#152C52' : '#1C3963' });
-    const beam = []; for (let k = 0, x = 372; x < 466; k++, x += 23.5) beam.push({ x, y: k % 2 ? 404 : 330 });
+    const T = 118, B = 520;
     return [
       { type: 'line', x1: 45, y1: T, x2: W - 45, y2: T, lineWidth: 0.6, lineColor: '#D0D5DD' },
       { type: 'rect', x: 0, y: T, w: W, h: B - T, color: '#0E2140' },
-      ...grid,
-      // pipe-support line drawing removed (user 2026-12-17)
+      // background grid and pipe-support drawing removed (user 2026-12-17): plain navy panel
       { type: 'rect', x: 0, y: B, w: W, h: 4, color: '#3D8BFF' },
       { type: 'rect', x: 0, y: B + 4, w: W, h: H - B - 4, color: '#F3F5F9' },
       foot,
