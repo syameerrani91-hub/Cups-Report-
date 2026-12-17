@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Card, Badge } from './ui.jsx';
+import { Card, Badge, Text, Field } from './ui.jsx';
 import { runQC } from '../lib/qc.js';
+import { finalDataHash, approvalValid } from '../lib/model.js';
+import { today } from '../lib/calc.js';
 
-const GOTO = { info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'data', approval: 'data', photos: 'photos', photoAssign: 'photos' };
+const GOTO = { /* approval: card on this page (FR tab) */ info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'data', photos: 'photos', photoAssign: 'photos' };
 
 export default function QCPanel({ project: p, setView, update, toast }) {
   const [open, setOpen] = useState({});
@@ -42,7 +44,15 @@ export default function QCPanel({ project: p, setView, update, toast }) {
               {GOTO[check] && <button className="btn small" onClick={() => setView(GOTO[check])}>Fix →</button>}
             </div>}>
             <ul className="qc-list">
-              {shown.map((i, k) => <li key={k} className={`qc-${i.level}`}><Badge kind={i.level === 'error' ? 'red' : 'amber'}>{i.level.toUpperCase()}</Badge> {i.message}</li>)}
+              {shown.map((i, k) => <li key={k} className={`qc-${i.level}`}><Badge kind={i.level === 'error' ? 'red' : 'amber'}>{i.level.toUpperCase()}</Badge> {i.message}
+                {/* reported vs calculated wall loss: the user can accept the reported value with a note (was only on the removed Comparison page) */}
+                {type === 'FR' && check === 'calc' && i.level === 'error' && i.pointId && /reported wall loss/.test(i.message) && <button className="btn tiny" style={{ marginLeft: 8 }} onClick={() => {
+                  const note = window.prompt('Why is the reported wall loss correct? (kept with the row as its verification note)', p.final[i.pointId]?.verifiedNote || '');
+                  if (!note || !note.trim()) return;
+                  update((d) => { for (const st of [d.prelim, d.final]) if (st && st[i.pointId]) st[i.pointId].verified = true; d.final[i.pointId].verifiedNote = note.trim(); d.final[i.pointId].verifiedAt = new Date().toISOString(); });
+                  toast && toast('Accepted with note - row marked verified');
+                }}>Accept with note…</button>}
+              </li>)}
             </ul>
             {list.length > 4 && <button className="btn small ghost qc-more" onClick={() => setOpen({ ...open, [check]: !open[check] })}>{open[check] ? 'Show less' : `Show all ${list.length}`}</button>}
           </Card>
@@ -57,6 +67,7 @@ export default function QCPanel({ project: p, setView, update, toast }) {
           </Card>
         );
       })()}
+      {type === 'FR' && p.finalCreated && <ApprovalCard p={p} update={update} toast={toast} setView={setView} />}
       {!items.length && <div className="empty">Nothing to show.</div>}
     </div>
   );
@@ -64,3 +75,30 @@ export default function QCPanel({ project: p, setView, update, toast }) {
 
 const worst = (l) => (l.some((i) => i.level === 'error') ? 'error' : l.some((i) => i.level === 'warning') ? 'warning' : 'pass');
 const icon = (l) => (l === 'error' ? '✖' : l === 'warning' ? '▲' : '✔');
+
+// Final data approval. Was on the removed PR -> FR Comparison page, so the FR
+// could never leave DRAFT (bug check 2026-12-17). Rows are verified in the Results Table.
+function ApprovalCard({ p, update, toast, setView }) {
+  const [approver, setApprover] = useState(p.finalApproval?.by || p.info.fr.approved?.name || p.info.fr.reviewed?.name || '');
+  const total = p.points.length;
+  const verified = p.points.filter((pt) => p.final[pt.id]?.verified).length;
+  const valid = approvalValid(p);
+  const approve = () => {
+    if (verified < total) return toast && toast('All final records must be verified before approval', 'error');
+    if (!approver.trim()) return toast && toast('Enter the approver name', 'error');
+    update((d) => { d.finalApproval = { approved: true, by: approver.trim(), date: today(), hash: finalDataHash(d) }; });
+    toast && toast('Final inspection data approved');
+  };
+  return (
+    <Card title={<span>{valid ? '✔' : '▲'} Approve final inspection data</span>} actions={verified < total ? <button className="btn small" onClick={() => setView('data')}>Verify rows →</button> : null}>
+      <p className="muted small">The Final Report can be issued (no DRAFT) only after every row is verified in the Results Table and the final data is approved here. Any later change to the final data cancels the approval.</p>
+      <div className="row gap" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
+        <Field label="Rows verified"><div className="stat-v small">{verified} / {total}</div></Field>
+        <Field label="Approved by"><Text value={approver} onChange={setApprover} /></Field>
+        <button className="btn primary" disabled={!total || verified < total || valid} onClick={approve}>{valid ? 'Approved' : p.finalApproval?.approved ? 'Re-approve final data' : 'Approve final data'}</button>
+        {p.finalApproval?.approved && <button className="btn" onClick={() => update((d) => { d.finalApproval = { approved: false, by: '', date: '', hash: '' }; })}>Revoke approval</button>}
+      </div>
+      {p.finalApproval?.approved && (valid ? <div className="notice ok mt">Approved by {p.finalApproval.by} on {p.finalApproval.date}.</div> : <div className="notice warn mt">Final data changed after approval on {p.finalApproval.date} - re-approval required.</div>)}
+    </Card>
+  );
+}

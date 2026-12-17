@@ -19,6 +19,7 @@ export function projectActions({ refresh, open, toast, beforeDelete }) {
     for (const id of allBlobIds(c)) { const b = await getBlob(id); if (b) { const nid = uid('blob'); await putBlob(nid, b); map[id] = nid; } }
     const re = (id) => map[id] || id;
     c.photos.forEach((x) => { x.blobId = re(x.blobId); }); c.files.forEach((x) => { x.blobId = re(x.blobId); });
+    (c.isonic || []).forEach((x) => { x.blobId = re(x.blobId); }); // .fmp files too: deleting the copy must not delete the original's scans (bug 2026-12-17)
     c.logos.client = re(c.logos.client); c.logos.contractor = re(c.logos.contractor);
     ['pr', 'fr'].forEach((t) => ['prepared', 'reviewed', 'approved'].forEach((r) => { c.info[t][r].signatureBlobId = re(c.info[t][r].signatureBlobId); }));
     await saveProject(c); refresh(); toast('Project duplicated');

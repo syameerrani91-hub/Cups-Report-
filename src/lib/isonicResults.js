@@ -25,7 +25,10 @@ export function isonicResult(entries) {
 }
 
 // Mutates project d. Returns { skipped: 'verified' } or { kept: [field...] }.
-export function applyIsonicToPoint(d, pointId) {
+// latest: true when the operator presses Confirm / Update in the ISONIC screen - the
+// interpretation is then the newest edit and replaces values typed earlier in the
+// Results Table (user 2026-12-17: table must follow the update). Verified rows are never changed.
+export function applyIsonicToPoint(d, pointId, { latest = false } = {}) {
   const res = isonicResult((d.isonic || []).filter((e) => e.pointId === pointId));
   if (!res) return { kept: [] };
   if (!d.prelim[pointId]) d.prelim[pointId] = emptyPrelim();
@@ -33,23 +36,29 @@ export function applyIsonicToPoint(d, pointId) {
   if (r.verified) return { skipped: 'verified' };
   const kept = [];
   const { nominalWT, ...pr } = res;
-  applyNominal(d, pointId, nominalWT, kept);
+  applyNominal(d, pointId, nominalWT, kept, latest);
+  const unmark = (rec, k) => { if (rec.manual) rec.manual = rec.manual.filter((x) => x !== k); };
   for (const [k, v] of Object.entries(pr)) {
-    if ((r.manual || []).includes(k) && String(r[k] ?? '') !== String(v)) { kept.push(k); continue; }
+    if (!latest && (r.manual || []).includes(k) && String(r[k] ?? '') !== String(v)) { kept.push(k); continue; }
+    if (latest) unmark(r, k);
     if (k === 'measuredThk' && !v) continue; // never blank a thickness the operator did not re-enter
     r[k] = v;
   }
   r.source = 'ISONIC Viewer';
+  // a class picked by hand earlier no longer applies to the new interpretation
+  if (latest && r.classOverride) { r.classOverride = ''; unmark(r, 'classOverride'); }
   // once a final dataset exists, the interpretation also updates its result (never a verified or hand-typed value)
   const f = d.final && d.final[pointId];
   if (f && !f.verified) {
     // remaining thickness from the viewer is worked out from the FINAL nominal, so it belongs here too
     for (const [k, v] of [['wallLoss', pr.wallLoss], ['resultText', pr.resultText], ['remainingWT', pr.measuredThk]]) {
       if (k === 'remainingWT' && !v) continue;
-      if ((f.manual || []).includes(k)) continue;
+      if (!latest && (f.manual || []).includes(k)) continue;
+      if (latest) unmark(f, k);
       f[k] = v;
     }
     if (pr.wallLoss) f.wallLossSource = 'ISONIC interpretation';
+    if (latest && f.classOverride) { f.classOverride = ''; unmark(f, 'classOverride'); }
   }
   return { kept };
 }
@@ -57,11 +66,12 @@ export function applyIsonicToPoint(d, pointId) {
 // Nominal wall thickness typed in the viewer belongs to the FINAL dataset only
 // (never mixed with the preliminary measured thickness). Written when the final
 // record exists, is not verified, and the user did not type a nominal there.
-export function applyNominal(d, pointId, nominalWT, kept = []) {
+export function applyNominal(d, pointId, nominalWT, kept = [], latest = false) {
   const v = String(nominalWT || '').trim();
   const f = d.final && d.final[pointId];
   if (!v || !f || f.verified) return;
-  if ((f.manual || []).includes('nominalWT') && String(f.nominalWT ?? '') !== v) { kept.push('nominalWT'); return; }
+  if (!latest && (f.manual || []).includes('nominalWT') && String(f.nominalWT ?? '') !== v) { kept.push('nominalWT'); return; }
+  if (latest && f.manual) f.manual = f.manual.filter((x) => x !== 'nominalWT');
   f.nominalWT = v;
 }
 
