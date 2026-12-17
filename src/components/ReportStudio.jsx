@@ -87,11 +87,26 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
   const reset = (k) => update((d) => { d.text[type === 'FR' ? 'fr' : 'pr'][k] = structuredClone((type === 'FR' ? DEFAULT_FR_TEXT : DEFAULT_PR_TEXT)[k]); });
   const ds = type === 'FR' ? 'final' : 'prelim';
 
+  // Insert a {{field}} at the cursor of a text box; the box below it always shows the printed wording.
+  const insertToken = (k, tok) => {
+    const el = document.getElementById(`tb-${type}-${k}`);
+    const v = tx[k] || '';
+    const at = el && typeof el.selectionStart === 'number' ? el.selectionStart : v.length;
+    setTx(k)(v.slice(0, at) + tok + v.slice(el && typeof el.selectionEnd === 'number' ? el.selectionEnd : at));
+  };
   const textBlock = ({ k, label, rows = 4 }) => (
     <div className="tb" key={k}>
-      <div className="row between"><span className="field-label">{label}</span><button className="btn tiny ghost" onClick={() => reset(k)}>Reset</button></div>
-      <Area rows={rows} value={tx[k]} onChange={setTx(k)} />
-      {/\{\{/.test(tx[k] || '') && <div className="resolved">{resolveTokens(tx[k], p, ds)}</div>}
+      <div className="row between"><span className="field-label">{label}</span>
+        <span className="row gap">
+          <select className="tok-ins" value="" title="Insert a field that fills in automatically from the project" onChange={(e) => e.target.value && insertToken(k, e.target.value)}>
+            <option value="">+ Insert field</option>
+            {Object.entries(TOKENS).map(([t, d]) => <option key={t} value={t}>{d}</option>)}
+          </select>
+          <button className="btn tiny ghost" onClick={() => reset(k)}>Reset</button>
+        </span>
+      </div>
+      <Area id={`tb-${type}-${k}`} rows={rows} value={tx[k]} onChange={setTx(k)} />
+      {/\{\{/.test(tx[k] || '') && <div className="resolved"><span className="resolved-l">Prints as</span>{resolveTokens(tx[k], p, ds)}</div>}
     </div>
   );
 
@@ -114,7 +129,7 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
         {/* Word export removed from the studio - PDF only (user 2026-12-17) */}
         <button className="btn" disabled={!!busy} onClick={() => exportAs('xlsx')}>⬇ Inspection data – Excel</button>
         <span className="sep" />
-        {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : meta.warnings ? <Badge kind="amber">Ready to issue – {meta.warnings} warning(s) to review</Badge> : <Badge kind="green">Ready to issue</Badge>)}
+        {meta && (meta.draft ? <Badge kind="red">DRAFT – {meta.errors} QC error(s){type === 'FR' ? ' / approval pending' : ''}</Badge> : meta.warnings ? <Badge kind="amber">{meta.warnings} QC warning(s) to check before issuing</Badge> : <Badge kind="green">Ready to issue</Badge>)}
         {meta && <button className="btn small ghost" onClick={() => setView('qc')}>QC details →</button>}
         <span className="grow" />
         {busy && <span className="busy">{busy}</span>}
@@ -178,8 +193,8 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
               <Card title="7.0 Inspection Summary">{textBlock({ k: "summaryTitle", label: "Table title", rows: 1 })}</Card>
             </>
           )}
-          <Card title="Placeholders">
-            <p className="muted small">These update automatically from project data and counts:</p>
+          <Card title="Auto-filled fields">
+            <p className="muted small">Text in {'{{ }}'} is replaced from the project data when the report is made. Use "+ Insert field" above a text box to add one.</p>
             <div className="tokens">{Object.entries(TOKENS).map(([t, d]) => <div key={t}><code>{t}</code> {d}</div>)}</div>
           </Card>
           <Card title={`Generated files (${p.generated.length})`}>

@@ -4,7 +4,8 @@ import { runQC } from '../lib/qc.js';
 
 const GOTO = { info: 'project', signoff: 'project', logos: 'project', ids: 'data', dupes: 'data', thickness: 'data', results: 'data', calc: 'data', class: 'data', verify: 'data', compare: 'data', approval: 'data', photos: 'photos', photoAssign: 'photos' };
 
-export default function QCPanel({ project: p, setView }) {
+export default function QCPanel({ project: p, setView, update, toast }) {
+  const [open, setOpen] = useState({});
   const [type, setType] = useState(p.finalCreated && p.activeType === 'FR' ? 'FR' : 'PR');
   const [show, setShow] = useState('all');
   const qc = runQC(p, type);
@@ -27,15 +28,35 @@ export default function QCPanel({ project: p, setView }) {
         <button className={`stat ok ${show === 'pass' ? 'sel' : ''}`} onClick={() => setShow(show === 'pass' ? 'all' : 'pass')}><div className="stat-v">{qc.passed}</div><div className="stat-l">Checks passed</div></button>
         <button className={`stat warn ${show === 'warning' ? 'sel' : ''}`} onClick={() => setShow(show === 'warning' ? 'all' : 'warning')}><div className="stat-v">{qc.warnings}</div><div className="stat-l">Warnings</div></button>
         <button className={`stat err ${show === 'error' ? 'sel' : ''}`} onClick={() => setShow(show === 'error' ? 'all' : 'error')}><div className="stat-v">{qc.errors}</div><div className="stat-l">Errors requiring correction</div></button>
-        <div className={`stat ${qc.errors ? 'err' : qc.warnings ? 'warn' : 'ok'}`}><div className="stat-v">{qc.errors ? 'DRAFT only' : qc.warnings ? 'Ready with warnings' : 'Ready'}</div><div className="stat-l">{type} issue status{!qc.errors && qc.warnings ? ` - review ${qc.warnings} warning(s) before issuing` : ''}</div></div>
+        <div className={`stat ${qc.errors ? 'err' : qc.warnings ? 'warn' : 'ok'}`}><div className="stat-v">{qc.errors ? 'Draft only' : qc.warnings ? 'Review needed' : 'Ready to issue'}</div><div className="stat-l">{type} issue status{qc.errors ? ` - fix ${qc.errors} error(s) first` : qc.warnings ? ` - ${qc.warnings} warning(s) to check before issuing` : ''}</div></div>
       </div>
-      {Object.entries(groups).sort((a, b) => order.indexOf(worst(a[1])) - order.indexOf(worst(b[1]))).map(([check, list]) => (
-        <Card key={check} title={<span>{icon(worst(list))} {label[check] || check}</span>} actions={GOTO[check] && worst(list) !== 'pass' && <button className="btn small" onClick={() => setView(GOTO[check])}>Fix →</button>}>
-          <ul className="qc-list">
-            {list.map((i, k) => <li key={k} className={`qc-${i.level}`}><Badge kind={i.level === 'error' ? 'red' : i.level === 'warning' ? 'amber' : 'green'}>{i.level === 'pass' ? 'PASS' : i.level.toUpperCase()}</Badge> {i.message}</li>)}
-          </ul>
-        </Card>
-      ))}
+      {Object.entries(groups).filter(([, list]) => worst(list) !== 'pass').sort((a, b) => order.indexOf(worst(a[1])) - order.indexOf(worst(b[1]))).map(([check, list]) => {
+        // Many identical row-level messages (e.g. 15 x "not yet verified") are folded into one summary line.
+        const many = list.length > 4 && !open[check];
+        const shown = many ? list.slice(0, 3) : list;
+        const verifyIds = check === 'verify' ? list.map((i) => i.pointId).filter(Boolean) : [];
+        return (
+          <Card key={check} title={<span>{icon(worst(list))} {label[check] || check} <span className="muted small">({list.length})</span></span>}
+            actions={<div className="row gap">
+              {verifyIds.length > 1 && <button className="btn small" onClick={() => { if (!window.confirm(`Mark all ${verifyIds.length} imported records as verified?\nOnly do this after you have checked them against the source data.`)) return; update((d) => { verifyIds.forEach((id) => { for (const st of [d.prelim, d.final]) if (st && st[id]) st[id].verified = true; }); }); toast && toast(`${verifyIds.length} record(s) marked as verified`); }}>Mark all {verifyIds.length} verified</button>}
+              {GOTO[check] && <button className="btn small" onClick={() => setView(GOTO[check])}>Fix →</button>}
+            </div>}>
+            <ul className="qc-list">
+              {shown.map((i, k) => <li key={k} className={`qc-${i.level}`}><Badge kind={i.level === 'error' ? 'red' : 'amber'}>{i.level.toUpperCase()}</Badge> {i.message}</li>)}
+            </ul>
+            {list.length > 4 && <button className="btn small ghost qc-more" onClick={() => setOpen({ ...open, [check]: !open[check] })}>{open[check] ? 'Show less' : `Show all ${list.length}`}</button>}
+          </Card>
+        );
+      })}
+      {(() => {
+        const passed = Object.entries(groups).filter(([, list]) => worst(list) === 'pass');
+        if (!passed.length) return null;
+        return (
+          <Card title={<span>✔ Passed checks <span className="muted small">({passed.length})</span></span>}>
+            <ul className="qc-pass-list">{passed.map(([check]) => <li key={check}><Badge kind="green">PASS</Badge> {label[check] || check}</li>)}</ul>
+          </Card>
+        );
+      })()}
       {!items.length && <div className="empty">Nothing to show.</div>}
     </div>
   );

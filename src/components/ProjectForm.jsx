@@ -25,7 +25,12 @@ export default function ProjectForm({ project: p, update, toast }) {
   return (
     <div className="page">
       {(() => {
-        const req = [p.info.projectNo, p.info.clientName, p.info.platform, p.info.technique, p.info.location, p.info.startDate, p.info.endDate, p.info.contractor];
+        // Everything on this page the report needs (Approved by may stay blank - client may sign the copy).
+        const eq = (p.equipmentList || []).slice(1);
+        const sg = p.info[sgn(tab, 'reviewed')] || {};
+        const req = [p.info.projectNo, p.info.clientName, p.info.platform, p.info.technique, p.info.location, p.info.startDate, p.info.endDate, p.info.contractor,
+          eq.some((row) => (row || []).slice(1).some((c) => String(c || '').trim())) ? 'eq' : '',
+          p.info.pr?.prepared?.name, sg.reviewed?.name, p.logos?.client, p.logos?.contractor];
         const filled = req.filter((x) => String(x || '').trim()).length;
         const pct = Math.round((filled / req.length) * 100);
         const days = p.info.startDate && p.info.endDate ? Math.round((new Date(p.info.endDate) - new Date(p.info.startDate)) / 86400000) + 1 : null;
@@ -42,7 +47,7 @@ export default function ProjectForm({ project: p, update, toast }) {
               </div>
             </div>
             <div className="pi-hero-side">
-              <div className="pi-ring" style={{ '--pct': pct }}><b>{pct}%</b><span>details</span></div>
+              <div className="pi-ring" style={{ '--pct': pct }} title={`${filled} of ${req.length} items filled: details, dates, equipment, prepared / reviewed by, logos`}><b>{pct}%</b><span>complete</span></div>
               <div className="pi-ctl">
                 <span className="pi-ctl-l">Status</span>
                 <div className="seg">{PROJECT_STATUSES.map((x) => <button key={x} className={p.status === x ? 'on' : ''} onClick={() => update((d) => { d.status = x; })}>{x}</button>)}</div>
@@ -57,7 +62,7 @@ export default function ProjectForm({ project: p, update, toast }) {
       <div className="pi-grid">
         <Card title={<span className="ch"><span className="ch-ic"><Icon k="id" /></span>Identification</span>}>
           <div className="form-grid two">
-            <Field label="Project number"><Text value={p.info.projectNo} onChange={setInfo('projectNo')} placeholder="AM-P-26-001" /></Field>
+            <Field label="Project number" hint="Report numbers are made from this"><Text value={p.info.projectNo} onChange={setInfo('projectNo')} placeholder="AM-P-26-001" /></Field>
             <Field label="Client name"><Text value={p.info.clientName} onChange={setInfo('clientName')} placeholder="e.g. HIBISCUS MALAYSIA LIMITED" /></Field>
             <Field label="Platform / asset name"><Text value={p.info.platform} onChange={setInfo('platform')} placeholder="e.g. KNDW-D" /></Field>
             <Field label="Inspection contractor"><Text value={p.info.contractor} onChange={setInfo('contractor')} /></Field>
@@ -90,8 +95,7 @@ export default function ProjectForm({ project: p, update, toast }) {
         </div>
       }>
         <div className="form-grid">
-          <Field label="Project No" hint="Type only this - the report number is made from it"><Text value={p.info.projectNo} onChange={setInfo('projectNo')} placeholder="AM-P-26-001" /></Field>
-          <Field label="Report Number" hint="Set automatically from the project number"><div className={`auto-no ${reportNoOf(p, tab) ? '' : 'empty'}`}>{reportNoOf(p, tab) || `Enter the project number above (e.g. AM-P-26-001) → AM-P-26-001-CUPS-${tab.toUpperCase()}-001`}</div></Field>
+          <Field label="Report Number" hint="Set automatically from the project number"><div className={`auto-no ${reportNoOf(p, tab) ? '' : 'empty'}`}>{reportNoOf(p, tab) || `Enter the project number under Identification (e.g. AM-P-26-001) → AM-P-26-001-CUPS-${tab.toUpperCase()}-001`}</div></Field>
           <Field label="Report Revision"><Text value={p.info[tab].revision} onChange={setRI(tab, 'revision')} /></Field>
         </div>
         <table className="tbl signoff">

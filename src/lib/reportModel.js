@@ -422,10 +422,10 @@ function frLedger(p) {
     if (k.key === 'restricted' || k.key === 'notinsp') rem = r.remarks || r.resultText || (k.key === 'restricted' ? 'Restricted scan area' : 'Not inspected');
     else if (r?.remarks && !detectClassText(r.remarks)) rem = r.remarks;
     const row = [
-      { text: String(i + 1).padStart(2, '0'), color: '#98A2B3' },
+      { text: String(i + 1).padStart(2, '0'), color: '#98A2B3', align: 'center' },
       pt.lineNo ? { text: pt.lineNo, bold: true, color: NAVY, sub: compactPS(pt.point) || PENDING } : { ...pend(), sub: compactPS(pt.point) },
-      { text: pt.pipeSize || '' },
-      { ...noMm(thkCell(r, 'nominal')), align: 'right' }, { ...noMm(thkCell(r, 'remaining')), align: 'right' },
+      { text: pt.pipeSize || '', align: 'center' },
+      { ...noMm(thkCell(r, 'nominal')), align: 'center' }, { ...noMm(thkCell(r, 'remaining')), align: 'center' },
       { text: r?.surface || 'N/A' },
       wlc,
       k.key === 'pending' ? pend() : { text: t.label, pill: t, inset: 8 },
@@ -440,7 +440,7 @@ function frLedger(p) {
     return row;
   });
   const h = (text, align) => ({ text, align });
-  const head = [h('No'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h(hasPrev ? 'Wall loss / prev.' : 'Wall loss'), h('Classification'), h('Remarks')];
+  const head = [h('No', 'center'), h('Pipe support'), h('Size', 'center'), h('Nominal\n(mm)', 'center'), h('Remaining\n(mm)', 'center'), h('Surface'), h(hasPrev ? 'Wall loss / prev.' : 'Wall loss'), h('Classification'), h('Remarks')];
   const widths = hasPrev ? [0.3, 1.38, 0.42, 0.66, 0.74, 0.84, 0.9, 1.06, 1.12] : [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.78, 1.08, 1.2];
   const tbl = { t: 'table', style: 'ledger', widths, header: [head], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true, tight: body.length > 10 }; // tighter rows so the legend fits under the table
   if (!hasPrev) return tbl;

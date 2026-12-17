@@ -59,7 +59,8 @@ function table(b, avail) {
   const size = b.size || 9;
   const ledger = b.style === 'ledger';
   const nb = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-  const lb = (isHeader) => ({ top: nb, left: nb, right: nb, bottom: isHeader ? { style: BorderStyle.SINGLE, size: 12, color: hex(NAVY) } : { style: BorderStyle.SINGLE, size: 4, color: 'EAECF0' } });
+  const vl = { style: BorderStyle.SINGLE, size: 4, color: 'D9DEE6' };
+  const lb = (isHeader) => ({ top: isHeader ? vl : nb, left: vl, right: vl, bottom: isHeader ? { style: BorderStyle.SINGLE, size: 12, color: hex(NAVY) } : { style: BorderStyle.SINGLE, size: 4, color: 'EAECF0' } });
   const mk = (row, isHeader, rowIdx = 0) => {
     const cells = [];
     for (let i = 0; i < row.length; i++) {
