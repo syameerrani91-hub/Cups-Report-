@@ -141,7 +141,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       </>
                     )}
                     <td><Text value={r.wallLoss} onChange={(v) => setRec(pt.id, 'wallLoss', v)} className="w-s" placeholder="%" />{isFinal && r.wallLossSource && <div className="muted tiny-t">{r.wallLossSource}</div>}{isFinal && <><div className="muted tiny-t">Previous:</div><Text value={r.prevWallLoss} onChange={(v) => setRec(pt.id, 'prevWallLoss', v)} className="w-s" placeholder="prev %" title="Wall loss from the previous campaign (optional)" /></>}</td>
-                    <td className="nowrap">
+                    <td className="cls-cell">
                       {cls.label ? <ClassBadge label={cls.label} p={p} /> : wl !== null ? <Badge kind="red" title={cls.reason || crit?.reason}>{PENDING}</Badge> : <span className="muted">—</span>}
                       {!restricted && wl !== null && (
                         <select className="override" value={r.classOverride} title="Manual classification override (flagged in QC if it differs from criteria)" onChange={(e) => setRec(pt.id, 'classOverride', e.target.value)}>
@@ -150,9 +150,9 @@ export default function DataManager({ project: p, update, toast, setView }) {
                       )}
                       {r.classReported && cls.label && r.classReported !== cls.label && <div><Badge kind="amber" title="Classification stated in the imported source data">source: {r.classReported}</Badge></div>}
                     </td>
-                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="w-m" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} /></td>
-                    <td><select value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="" />{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
-                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="w-m" list="remark-options" placeholder="Choose or type" /></td>
+                    <td><Text value={r.resultText} onChange={(v) => setRec(pt.id, 'resultText', v)} className="w-l" placeholder={restricted ? 'e.g. restricted scan area' : 'e.g. No wall degradation'} /></td>
+                    <td><select className="w-surf" value={r.surface} onChange={(e) => setRec(pt.id, 'surface', e.target.value)}><option value="" />{[...new Set([...SURFACES, r.surface].filter(Boolean))].map((s) => <option key={s}>{s}</option>)}</select></td>
+                    <td><Text value={r.remarks} onChange={(v) => setRec(pt.id, 'remarks', v)} className="w-l" list="remark-options" placeholder="Choose or type" /></td>
                     <td className="center"><input type="checkbox" checked={!!r.verified} onChange={(e) => update((d) => { (isFinal ? d.final : d.prelim)[pt.id].verified = e.target.checked; })} title={r.source} /></td>
                     <td><button className="btn tiny danger" onClick={() => del(pt)}>Delete</button></td>
                   </tr>
