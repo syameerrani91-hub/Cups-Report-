@@ -46,10 +46,8 @@ export function dedupeScans(d) {
 }
 
 // The ONE sample scan printed for a pipe support (user 2026-12-17: "semua sample scan aku nk satu je").
-// 1) the scan the operator picked ("Use in report" on the Photos page), else
-// 2) the ISONIC scan whose interpretation has the highest wall loss, else one with a marked indication, else
-// 3) the first scan (upstream before downstream, then upload order).
-const num = (v) => { const n = parseFloat(String(v ?? '').replace('%', '')); return Number.isFinite(n) ? n : null; };
+// It is the scan the operator last confirmed / updated in ISONIC Interpretation (that save marks it inReport);
+// "Use in report" on the Photos page can change it. Older projects without a mark: the latest ISONIC save, else the first scan.
 const rank = (x) => (x.direction === 'upstream' ? 0 : x.direction === 'downstream' ? 1 : 2);
 export function reportScan(p, pointId) {
   const scans = (p.photos || []).filter((x) => x.pointId === pointId && x.category === 'scan')
@@ -57,8 +55,7 @@ export function reportScan(p, pointId) {
   if (scans.length < 2) return scans[0] || null;
   const picked = scans.find((x) => x.inReport);
   if (picked) return picked;
-  const interpOf = new Map((p.isonic || []).filter((e) => e.scanPhotoId && e.interp).map((e) => [e.scanPhotoId, e.interp]));
-  let best = null, bestWl = -1;
-  for (const x of scans) { const wl = num(interpOf.get(x.id)?.wallLoss); if (wl !== null && wl > bestWl) { best = x; bestWl = wl; } }
-  return best || scans.find((x) => interpOf.get(x.id)?.mark && !interpOf.get(x.id)?.noDefect) || scans[0];
+  const saved = new Map((p.isonic || []).filter((e) => e.scanPhotoId).map((e) => [e.scanPhotoId, e.savedAt || '']));
+  const latest = scans.filter((x) => saved.has(x.id)).sort((a, b) => String(saved.get(b.id)).localeCompare(String(saved.get(a.id))))[0];
+  return latest || scans[0];
 }

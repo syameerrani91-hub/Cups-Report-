@@ -571,7 +571,8 @@ export default function IsonicViewer({ project, update, toast, setView }) {
         const cur = (d.isonic || []).find((y) => y.id === e.id);
         if (cur?.scanPhotoId) d.photos = d.photos.filter((x) => x.id !== cur.scanPhotoId);
         if (photo) dropped.push(...dropOldScans(d, pid, photo.direction, null));
-        if (photo) d.photos.push({ ...photo, pointId: pid });
+        // the scan confirmed / updated here is the sample scan printed in the report (user 2026-12-17)
+        if (photo) { d.photos.forEach((y) => { if (y.pointId === pid && y.category === 'scan') y.inReport = false; }); d.photos.push({ ...photo, pointId: pid, inReport: true }); }
         const x = d.isonic.find((y) => y.id === e.id);
         Object.assign(x, { pointId: pid, interp, scanPhotoId: photo ? photo.id : null, savedAt: stamp, snapLayout: SNAPSHOT_LAYOUT });
         return applyIsonicToPoint(d, pid, { latest: true }); // newest edit wins in the Results Table

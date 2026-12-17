@@ -227,7 +227,7 @@ function Slot({ cat, pt, p, assign, patch, remove, replace, setAnnot, setPreview
               {cat === 'scan' && <select className="tiny-select" title="Scan direction (from ISONIC file name)" value={ph.direction || ''} onChange={(e) => patch(ph.id, (x) => { x.direction = e.target.value; })}>{DIRECTIONS.map((d) => <option key={d.value} value={d.value}>{d.value ? d.label : 'Direction'}</option>)}</select>}
               {cat === 'scan' && ph.direction && <Badge kind="blue">{dirLabel(ph.direction)}</Badge>}
               {cat === 'scan' && photos.length > 1 && (inRep && inRep.id === ph.id
-                ? <Badge kind="green" title={ph.inReport ? 'You picked this scan for the report' : 'Picked automatically: highest wall loss, else the first scan'}>In report</Badge>
+                ? <Badge kind="green" title={ph.inReport ? 'Printed in the report (last confirmed in ISONIC Interpretation, or picked here)' : 'Picked automatically: the scan last saved in ISONIC Interpretation'}>In report</Badge>
                 : <button className="btn tiny" title="Only one sample scan is printed per pipe support" onClick={() => photos.forEach((x) => patch(x.id, (y) => { y.inReport = x.id === ph.id; }))}>Use in report</button>)}
               {cat === 'scan' && <button className="btn tiny" onClick={() => setAnnot(ph.id)}>Annotate</button>}
               <button className="btn tiny ghost" onClick={() => assign(ph.id, null, '')}>Unassign</button>

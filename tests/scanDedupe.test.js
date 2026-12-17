@@ -27,12 +27,12 @@ test('identical pictures uploaded by hand are printed once; different ones stay'
 });
 
 import { reportScan } from '../src/lib/scanDedupe.js';
-test('one sample scan per pipe support: picked > highest wall loss > first', () => {
+test('one sample scan per pipe support: the scan last saved in ISONIC, or the one marked', () => {
   const p = { photos: [scan('u', 'upstream', { order: 1 }), scan('d', 'downstream', { order: 2 })],
-    isonic: [{ scanPhotoId: 'u', interp: { wallLoss: '12' } }, { scanPhotoId: 'd', interp: { wallLoss: '31' } }] };
+    isonic: [{ scanPhotoId: 'u', savedAt: '2026-12-17T13:00:00Z', interp: { wallLoss: '12' } }, { scanPhotoId: 'd', savedAt: '2026-12-17T10:00:00Z', interp: { wallLoss: '31' } }] };
+  assert.equal(reportScan(p, 'p4').id, 'u'); // latest save wins, not the highest wall loss
+  p.photos[1].inReport = true;
   assert.equal(reportScan(p, 'p4').id, 'd');
-  p.photos[0].inReport = true;
-  assert.equal(reportScan(p, 'p4').id, 'u');
   const q = { photos: [scan('d', 'downstream'), scan('u', 'upstream')], isonic: [] };
   assert.equal(reportScan(q, 'p4').id, 'u');
   assert.equal(reportScan(q, 'none'), null);
