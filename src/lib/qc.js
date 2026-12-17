@@ -62,7 +62,7 @@ export function runQC(p, type /* 'PR' | 'FR' */) {
     else if (/unknown/i.test(pt.lineNo)) add('warning', 'ids', `${L}: Line No. contains "UNKNOWN" - confirm pipe identification`, pt.id);
     if (isBlank(pt.point)) add('error', 'ids', `${L}: missing inspection point`, pt.id);
     if (isBlank(pt.pipeSize)) add('warning', 'ids', `${L}: pipe size missing`, pt.id);
-    if (isBlank(pt.deck)) add('warning', 'ids', `${L}: deck area missing`, pt.id);
+    if (isBlank(pt.deck)) add('warning', 'ids', `${L}: location missing`, pt.id);
     const k = pointKey(pt.lineNo, pt.point);
     if (seen.has(k)) add('error', 'dupes', `Duplicate record: ${L} appears more than once`, pt.id); else seen.set(k, pt);
 

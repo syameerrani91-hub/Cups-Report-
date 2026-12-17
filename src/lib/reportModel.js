@@ -25,7 +25,8 @@ export async function buildReport(p, type) {
   const logos = { client: await blobDataUrl(p.logos.client, 900), contractor: await blobDataUrl(p.logos.contractor, 900) };
   const sig = async (s) => (s.signatureBlobId ? blobDataUrl(s.signatureBlobId, 500) : null);
   const signers = {};
-  for (const r of ['prepared', 'reviewed', 'approved']) signers[r] = { ...ri[r], img: await sig(ri[r]) };
+  // Prepared by is always the same person on the PR and the FR (user 2026-12-17): taken from the PR sign-off.
+  for (const r of ['prepared', 'reviewed', 'approved']) { const x = r === 'prepared' ? p.info.pr.prepared : ri[r]; signers[r] = { ...x, img: await sig(x) }; }
 
   const modern = (p.options?.template || 'modern') === 'modern';
   const model = {
@@ -76,12 +77,14 @@ export async function buildReport(p, type) {
       blocks.push(...dashboard(p, 'prelim', false, true));
       // deck-area distribution table removed (user request)
       // Results table follows on the same page, with a compact one-row legend.
-      if (!hidden.has('table') || !hidden.has('legend')) blocks.push({ t: 'subheading', text: 'Preliminary inspection results' });
-      if (!hidden.has('legend')) blocks.push(legendGroup(p, true), { t: 'spacer', h: 2 });
+      if (!hidden.has('table')) blocks.push({ t: 'subheading', text: 'Preliminary inspection results' });
     } else if (!hidden.has('summary')) blocks.push({ t: 'para', text: R(tx.summary), size: 9 });
     if (!hidden.has('table')) blocks.push(prTable(p));
+    // legend under the findings table (user 2026-12-17)
+    if (modern && !hidden.has('legend')) blocks.push({ t: 'spacer', h: 6 }, legendStrip(p));
+    // remarks & status follow the legend on the same page (no near-empty legend page)
+    if (modern) blocks.push({ t: 'spacer', h: 14 }, ...prStatus(p, ri));
     model.sections.push({ orientation: 'landscape', header: 'pr', blocks });
-    if (modern) model.sections.push({ orientation: 'landscape', header: 'pr', blocks: prStatus(p, ri) });
     return model;
   }
 
@@ -132,9 +135,7 @@ export async function buildReport(p, type) {
     body.push({ ...gridTable('Probe type - Reference dB', tx.probeRef, true), dense: modern });
     body.push({ t: 'spacer', h: 10 });
     if (modern) body.push({ t: 'subheading', text: 'CUPS indication classification' }, classificationTable(p));
-    if (modern) body.push({ t: 'group', blocks: [{ t: 'subheading', text: 'Wall loss calculation' },
-      { t: 'callout', text: 'Wall loss (%) = [ (Nominal WT - Remaining WT) / Nominal WT ] x 100', fill: '#F5F7FA', color: NAVY },
-      { t: 'para', size: 8, color: '#475467', text: 'Nominal WT from the client line list / piping class; a verified reference thickness is used instead where recorded (marked *). Remaining WT as reported from the CUPS evaluation. Thickness to 2 decimal places. Values on a band boundary are not auto-classified; they are confirmed with the client.' }] });
+    // wall loss calculation block removed (user 2026-12-17)
     if (!modern) {
       paras(body, (tx.acceptance || []).map(R).join('\n\n'));
       body.push({ t: 'bullets', items: p.criteria.bands.map((b) => `${describeBand(b)}  :  ${b.label} Indication`), indent: 60 });
@@ -146,6 +147,7 @@ export async function buildReport(p, type) {
     H('summaryTable');
     body.push({ t: 'para', text: R(tx.summaryTitle), bold: true });
     body.push(...[].concat(modern ? frLedger(p) : frSummaryTable(p)));
+    if (modern) body.push({ t: 'spacer', h: 6 }, legendStrip(p)); // legend under the findings table (user 2026-12-17)
     model.sections.push({ orientation: 'portrait', header: 'fr', blocks: body.splice(0) });
   }
 
@@ -205,7 +207,7 @@ export async function buildReport(p, type) {
       }
     }
   }
-  if (modern && !hidden.has('appendix')) model.sections.push({ orientation: 'portrait', header: 'fr', blocks: appendices(p, tx, R) });
+  // appendices removed from the Modern FR (user 2026-12-17)
   return model;
 }
 
@@ -281,7 +283,11 @@ function frConclusion(p) {
   out.push({ t: 'subheading', text: 'General condition' });
   const parts = [rows.filter((x) => x.c.key === 'none').length ? `${rows.filter((x) => x.c.key === 'none').length} no significant indication` : '', ...bands.map((b) => (count(b.label) ? `${count(b.label)} ${b.label}` : ''))].filter(Boolean);
   const cmp = done.map((x) => { const pv = parsePercent(x.r?.prevWallLoss), cv = wlOf(x); return pv !== null && cv !== null ? +(cv - pv).toFixed(1) : null; }).filter((v) => v !== null);
-  out.push({ t: 'bullets', items: [wls.length ? `Wall loss from ${Math.min(...wls)}% to ${Math.max(...wls)}%: ${parts.join(', ')}.` : 'No wall loss values recorded yet (Pending Verification).',
+  const top = done.filter((x) => wlOf(x) !== null).sort((a, b) => wlOf(b) - wlOf(a))[0];
+  const gen = !wls.length ? 'No wall loss values recorded yet (Pending Verification).'
+    : `${done.length} pipe support${done.length > 1 ? 's were' : ' was'} assessed. ${wls.length > 1 && Math.min(...wls) !== Math.max(...wls) ? `Wall loss ranged from ${Math.min(...wls)}% to ${Math.max(...wls)}%; the highest` : 'The highest'} wall loss of ${wlOf(top)}% was recorded at ${name(top)}${top.c.key === 'band' ? ` (${top.c.label} indication)` : ''}. Overall result: ${parts.join(', ')}.`;
+  out.push({ t: 'para', text: gen, size: 9.5 });
+  if (cmp.length) out.push({ t: 'bullets', items: [
     ...(cmp.length ? [`Compared with the previous campaign${p.info.prevCampaign ? ` (${p.info.prevCampaign})` : ''}: ${cmp.length} support${cmp.length > 1 ? 's' : ''} with a previous result; change from ${Math.min(...cmp) > 0 ? '+' : ''}${Math.min(...cmp)} to ${Math.max(...cmp) > 0 ? '+' : ''}${Math.max(...cmp)} percentage points. No corrosion rate is derived.`] : [])] });
   const sig = rows.filter((x) => (x.c.key === 'band' && bands.findIndex((b) => b.label === x.c.label) > 0) || x.c.key === 'unclassified').sort((a, b) => (wlOf(b) ?? -1) - (wlOf(a) ?? -1));
   if (sig.length) {
@@ -417,7 +423,7 @@ function frLedger(p) {
   const h = (text, align) => ({ text, align });
   const head = [h('No'), h('Pipe support'), h('Size'), h('Nominal (mm)', 'right'), h('Remaining (mm)', 'right'), h('Surface'), h(hasPrev ? 'Wall loss / prev.' : 'Wall loss'), h('Classification'), h('Remarks')];
   const widths = hasPrev ? [0.3, 1.38, 0.42, 0.66, 0.74, 0.84, 0.9, 1.06, 1.12] : [0.3, 1.4, 0.42, 0.66, 0.74, 0.86, 0.78, 1.08, 1.2];
-  const tbl = { t: 'table', style: 'ledger', widths, header: [head], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true };
+  const tbl = { t: 'table', style: 'ledger', widths, header: [head], body, align: 'left', size: 8, repeatHeader: true, fullWidth: true, tight: body.length > 10 }; // tighter rows so the legend fits under the table
   if (!hasPrev) return tbl;
   return [tbl, { t: 'para', size: 7.5, color: '#667085', text: `Prev. = wall loss from the previous campaign${p.info.prevCampaign ? ` (${p.info.prevCampaign})` : ''}; change in percentage points. NA: no previous result. No corrosion rate is derived.` }];
 }
@@ -500,7 +506,7 @@ function remarksText(p, rec, isFR) {
 }
 
 function prTable(p) {
-  const header = [hdr(['No', 'Line No.', 'Pipe Size', 'Measured Thickness', 'Probe Used', 'DECK AREA', 'Inspection Point', 'Surface Condition', 'Result (%Wall Loss)', 'Remarks'])];
+  const header = [hdr(['No', 'Line No.', 'Pipe Size', 'Measured Thickness', 'Probe Used', 'Location', 'Inspection Point', 'Surface Condition', 'Result (%Wall Loss)', 'Remarks'])];
   const body = orderedPoints(p, 'PR').map((pt, i) => {
     const r = p.prelim[pt.id] || {};
     const restricted = r.status !== 'Completed';
@@ -625,7 +631,7 @@ function dashboard(p, ds, withLegend, compact) {
         { text: band ? bandAction(band) : f.c.key === 'unclassified' ? 'Confirm classification with client' : restrictedAction, align: 'left' },
       ];
     });
-    out.push({ t: 'table', widths: compact ? [0.3, 1.6, 1.1, 0.6, 0.9, 2.6] : [0.3, 1.6, 1, 0.65, 0.95, 2.4], header: [hdr(['#', 'Pipe support', 'Deck area', 'Wall loss', 'Class', 'Recommended action'])], body, align: 'center', size: 8.5, repeatHeader: true, fullWidth: true });
+    out.push({ t: 'table', widths: compact ? [0.3, 1.6, 1.1, 0.6, 0.9, 2.6] : [0.3, 1.6, 1, 0.65, 0.95, 2.4], header: [hdr(['#', 'Pipe support', 'Location', 'Wall loss', 'Class', 'Recommended action'])], body, align: 'center', size: 8.5, repeatHeader: true, fullWidth: true });
   }
   if (withLegend) out.push(legendGroup(p));
   return out;
@@ -633,6 +639,7 @@ function dashboard(p, ds, withLegend, compact) {
 
 // Plain-language legend, kept together on one page: one colour card per
 // classification with its wall-loss range drawn on a 0-100 % scale.
+const legendStrip = (p) => ({ t: 'group', blocks: [{ t: 'subheading', text: 'Legend' }, legendGroup(p, true)] });
 function legendGroup(p, compact = false) {
   const bands = p.criteria.bands;
   const restrictedFill = p.criteria.restrictedFill || '#FDE2E1';

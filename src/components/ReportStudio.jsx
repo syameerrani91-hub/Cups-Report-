@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Card, Badge, Area, Text, GridEditor, ListEditor, Field } from './ui.jsx';
-import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid, createFinalFromPrelim } from '../lib/model.js';
+import { PR_SECTIONS, FR_SECTIONS, TOKENS, DEFAULT_FR_TEXT, DEFAULT_PR_TEXT, resolveTokens, uid, createFinalFromPrelim, reportNoOf } from '../lib/model.js';
 import { buildReport } from '../lib/reportModel.js';
 import { renderPdf } from '../lib/pdfExport.js';
 import { renderDocx } from '../lib/docxExport.js';
@@ -99,9 +99,14 @@ export default function ReportStudio({ project: p, update, toast, setView, persi
     <div className="page full">
       <div className="page-head">
         <div><h1>Report Preview & Export</h1><p className="muted">Edit text and sections on the left; the preview on the right is the exact PDF that will be exported. Tables come from the Results Table, images from Photos & CUPS Scans.</p></div>
-        <div className="tabs big">
-          <button className={type === 'PR' ? 'on' : ''} onClick={() => setType('PR')}>Preliminary Report</button>
-          <button className={type === 'FR' ? 'on' : ''} onClick={() => { if (!p.finalCreated) { update((d) => createFinalFromPrelim(d)); toast('Final dataset created from the project data and ISONIC results'); } setType('FR'); }}>Final Report</button>
+        <div className="rt-switch" role="tablist">
+          {[['PR', 'Preliminary Report', 'PR'], ['FR', 'Final Report', 'FR']].map(([k, l, code]) => (
+            <button key={k} role="tab" aria-selected={type === k} className={`rt-opt ${k.toLowerCase()} ${type === k ? 'on' : ''}`} onClick={() => { if (k === 'FR' && !p.finalCreated) { update((d) => createFinalFromPrelim(d)); toast('Final dataset created from the project data and ISONIC results'); } setType(k); }}>
+              <span className="rt-code">{code}</span>
+              <span className="rt-txt"><b>{l}</b><small>{reportNoOf(p, k) || 'Enter the project no.'}</small></span>
+              {type === k && <span className="rt-tick">✓</span>}
+            </button>
+          ))}
         </div>
       </div>
       <div className="export-bar">

@@ -46,9 +46,12 @@ export function buildDocDefinition(model) {
     defaultStyle: { font: 'Roboto', fontSize: 10, color: '#000' },
     background: (page, size) => (MOD && hasCover && page === 1 ? { canvas: [
       // navy hero band with a thin accent edge; logo card and title sit on it
-      { type: 'rect', x: 0, y: 0, w: size.width, h: 318, color: NAVY },
-      { type: 'rect', x: 0, y: 318, w: size.width, h: 4, color: ACCENT },
-      { type: 'polyline', closePath: true, points: [{ x: size.width - 210, y: 318 }, { x: size.width, y: 150 }, { x: size.width, y: 318 }], color: '#1B3A66' },
+      { type: 'rect', x: 0, y: 0, w: size.width, h: 6, color: NAVY },
+      { type: 'rect', x: 0, y: 112, w: size.width, h: 236, color: NAVY },
+      { type: 'polyline', closePath: true, points: [{ x: size.width - 250, y: 348 }, { x: size.width, y: 150 }, { x: size.width, y: 348 }], color: '#1B3A66' },
+      { type: 'polyline', closePath: true, points: [{ x: size.width - 120, y: 348 }, { x: size.width, y: 252 }, { x: size.width, y: 348 }], color: '#244A80' },
+      { type: 'rect', x: 45, y: 150, w: 4, h: 120, color: '#4F8FDB' },
+      { type: 'rect', x: 0, y: 348, w: size.width, h: 4, color: ACCENT },
       { type: 'rect', x: 0, y: size.height - 30, w: size.width, h: 30, color: NAVY },
     ] } : null),
     watermark: model.draft ? { text: 'DRAFT', color: '#C00000', opacity: 0.07, bold: true } : undefined,
@@ -153,7 +156,7 @@ function table(b, avail) {
     const hr = header.length;
     return {
       table: { widths, headerRows: hr, dontBreakRows: true, keepWithHeaderRows: 1, body: [...header, ...body] },
-      layout: { hLineWidth: (i, node) => (i === 0 ? 0 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0, paddingTop: () => 3.5, paddingBottom: () => 3, paddingLeft: () => 4.5, paddingRight: () => 4.5 },
+      layout: { hLineWidth: (i, node) => (i === 0 ? 0 : i === hr ? 1.4 : i === node.table.body.length ? 0.8 : 0.5), hLineColor: (i, node) => (i === hr ? NAVY : i === node.table.body.length ? '#C5CCD8' : '#EAECF0'), vLineWidth: () => 0, paddingTop: () => (b.tight ? 2.2 : 3.5), paddingBottom: () => (b.tight ? 1.8 : 3), paddingLeft: () => 4.5, paddingRight: () => 4.5 },
     };
   }
   const navyHead = (c) => (MOD && (!c.fill || c.fill === '#D9D9D9') ? { ...c, fill: NAVY, color: '#FFFFFF', bold: true } : c);
@@ -360,35 +363,33 @@ function modernCover(b, avail) {
   const headCell = (t) => ({ text: t, bold: true, color: '#FFFFFF', fillColor: NAVY, alignment: 'center', margin: [0, 4, 0, 4] });
   const lab = (t) => ({ text: t, bold: true, color: NAVY, fillColor: '#EEF2F8', margin: [4, 5, 4, 5] });
   const val = (t) => ({ text: t || '', alignment: 'center', margin: [0, 5, 0, 5] });
-  // Two compact white logo chips on the navy band: client (left) | inspection contractor (right).
-  const CW = 168, CH = 60;
-  const chip = (l, name, ph) => {
-    const inner = l ? { image: l.dataUrl, fit: [CW - 28, CH - 18], alignment: 'center', _y: 9 }
-      : b.draft || !name
-        ? { text: ph + ' LOGO', fontSize: 6.5, bold: true, color: '#A7AFBD', characterSpacing: 0.8, alignment: 'center', _y: CH / 2 - 4 }
-        : { text: name, bold: true, fontSize: 11, color: NAVY, alignment: 'center', _y: CH / 2 - 7 };
-    return { width: CW, stack: [
-      { canvas: [{ type: 'rect', x: 0, y: 0, w: CW, h: CH, r: 6, color: '#FFFFFF' }] },
-      { ...inner, relativePosition: { x: 0, y: inner._y - CH } },
-    ] };
-  };
-  const cap = (t, al) => ({ width: CW, text: t, fontSize: 6, bold: true, color: '#8FB4E8', characterSpacing: 1, alignment: al });
+  // Cover v12 (user 2026-12-17): logos sit on a clean white strip (no captions), then a navy
+  // title panel with the report number, then the project table and approval block.
+  const LW = 170, LH = 58;
+  const logo = (l, name, ph, al) => (l ? { width: LW, image: l.dataUrl, fit: [LW, LH], alignment: al }
+    : { width: LW, stack: [
+      { canvas: [{ type: 'rect', x: 0, y: 0, w: LW, h: LH, r: 4, lineColor: '#C5CCD8', dash: { length: 3 } }] },
+      { text: b.draft || !name ? `${ph} LOGO` : name, fontSize: b.draft || !name ? 6.5 : 11, bold: true, color: b.draft || !name ? '#A7AFBD' : NAVY, characterSpacing: b.draft || !name ? 0.8 : 0, alignment: 'center', relativePosition: { x: 0, y: -LH / 2 - 5 } },
+    ] });
+  const eyebrow = [b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] : '', 'CUPS INSPECTION'].filter(Boolean).join('   ·   ');
+  const repNo = (b.info.find(([k]) => k === 'Report No.') || [])[1] || '';
   return {
-    absolutePosition: { x: 45, y: 42 },
+    absolutePosition: { x: 45, y: 30 },
     stack: [
-      { columns: [chip(b.clientLogo, b.clientName, 'CLIENT'), { width: '*', text: '' }, chip(b.contractorLogo, b.contractorName, (b.contractorName || 'CONTRACTOR').toUpperCase())] },
-      { columns: [cap('CLIENT', 'center'), { width: '*', text: '' }, cap('INSPECTION CONTRACTOR', 'center')], margin: [0, 7, 0, 0] },
-      { text: (b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] + '  ·  ' : '') + 'CUPS INSPECTION', fontSize: 8.5, bold: true, color: '#8FB4E8', characterSpacing: 1.2, margin: [0, 46, 0, 6] },
-      { text: b.modernTitle, fontSize: 30, bold: true, color: '#FFFFFF', margin: [0, 0, 0, 8] },
-      { canvas: [{ type: 'rect', x: 0, y: 0, w: 70, h: 4, color: '#4F8FDB' }] },
-      { text: b.modernSub, fontSize: 13, color: '#D5DEEC', margin: [0, 12, 0, 0] },
-      { table: { widths: [avail * 0.3 - 8, avail * 0.7 - 8], body: b.info.map(([k, v]) => [lab(k), { text: v, margin: [6, 5, 4, 5], bold: k === 'Report No.' }]) }, layout: MLINE, margin: [0, 100, 0, 0] },
+      { columns: [logo(b.clientLogo, b.clientName, 'CLIENT', 'left'), { width: '*', text: '' }, logo(b.contractorLogo, b.contractorName, 'CONTRACTOR', 'right')] },
+      { text: eyebrow.toUpperCase(), fontSize: 8.5, bold: true, color: '#8FB4E8', characterSpacing: 1.6, margin: [14, 66, 0, 8] },
+      { text: b.modernTitle, fontSize: 31, bold: true, color: '#FFFFFF', margin: [14, 0, 0, 10], lineHeight: 1.05 },
+      { canvas: [{ type: 'rect', x: 14, y: 0, w: 56, h: 3, color: '#4F8FDB' }] },
+      { text: b.modernSub, fontSize: 12.5, color: '#D5DEEC', margin: [14, 12, 0, 0] },
+      { columns: [
+        { width: 'auto', table: { body: [[{ text: [{ text: 'REPORT NO.   ', color: '#8FB4E8', fontSize: 7.5, bold: true, characterSpacing: 1 }, { text: repNo, color: '#FFFFFF', bold: true, fontSize: 10.5 }], margin: [8, 4, 8, 4] }]] }, layout: { hLineWidth: () => 0.8, vLineWidth: () => 0.8, hLineColor: () => '#4F8FDB', vLineColor: () => '#4F8FDB' } },
+      ], margin: [14, 22, 0, 0] },
+      { table: { widths: [avail * 0.3 - 8, avail * 0.7 - 8], body: b.info.filter(([k]) => k !== 'Report No.').map(([k, v]) => [lab(k), { text: v, margin: [6, 5, 4, 5] }]) }, layout: MLINE, margin: [0, 74, 0, 0] },
       { text: 'DOCUMENT APPROVAL', bold: true, fontSize: 9, color: NAVY, characterSpacing: 0.6, margin: [0, 22, 0, 6] },
       { table: { widths: w4, body: [
         [{ text: '', fillColor: NAVY }, headCell('Prepared'), headCell('Reviewed'), headCell('Approved')],
         [lab('Name'), val(s.prepared.name), val(s.reviewed.name), val(s.approved.name)],
         [lab('Position'), val(s.prepared.position), val(s.reviewed.position), val(s.approved.position)],
-        [lab('Date'), val(s.prepared.date), val(s.reviewed.date), val(s.approved.date)],
         [{ ...lab('Sign'), margin: [4, 14, 4, 14] }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
       ] }, layout: MLINE, unbreakable: true },
     ],
@@ -404,7 +405,6 @@ function cover(b, avail, topMargin) {
     [{ text: '' }, { text: 'Prepared', bold: true }, { text: 'Reviewed', bold: true }, { text: 'Approved', bold: true }],
     [{ text: 'Name', bold: true }, { text: s.prepared.name }, { text: s.reviewed.name }, { text: s.approved.name }],
     [{ text: 'Position', bold: true }, { text: s.prepared.position }, { text: s.reviewed.position }, { text: s.approved.position }],
-    [{ text: 'Date', bold: true }, { text: s.prepared.date }, { text: s.reviewed.date }, { text: s.approved.date }],
     [{ text: 'Sign', bold: true, margin: [0, 12, 0, 0] }, sigCell(s.prepared), sigCell(s.reviewed), sigCell(s.approved)],
   ].map((r) => r.map((c) => ({ alignment: 'center', fontSize: 10, ...c })));
   // Absolutely positioned so the cover layout is independent of the

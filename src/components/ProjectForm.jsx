@@ -4,11 +4,15 @@ import { PROJECT_STATUSES, uid, defaultEquipment, reportNoOf } from '../lib/mode
 import { putBlob } from '../lib/db.js';
 import { DEFAULT_CRITERIA, describeBand } from '../lib/calc.js';
 
+const POSITIONS = ['NDT Technician', 'Project Engineer', 'Project Manager'];
+
 export default function ProjectForm({ project: p, update, toast }) {
   const [tab, setTab] = useState(p.activeType === 'FR' ? 'fr' : 'pr');
   const setInfo = (k) => (v) => update((d) => { d.info[k] = v; });
   const setRI = (t, k) => (v) => update((d) => { d.info[t][k] = v; });
-  const setSigner = (t, r, k) => (v) => update((d) => { d.info[t][r][k] = v; });
+  // Prepared by is shared by the PR and FR (user 2026-12-17); reviewed / approved are per report.
+  const sgn = (t, r) => (r === 'prepared' ? 'pr' : t);
+  const setSigner = (t, r, k) => (v) => update((d) => { d.info[sgn(t, r)][r][k] = v; if (r === 'prepared') d.info.fr.prepared[k] = v; });
 
   const uploadTo = async (files, apply) => {
     const f = files[0];
@@ -91,18 +95,20 @@ export default function ProjectForm({ project: p, update, toast }) {
           <Field label="Report Revision"><Text value={p.info[tab].revision} onChange={setRI(tab, 'revision')} /></Field>
         </div>
         <table className="tbl signoff">
-          <thead><tr><th /><th>Name</th><th>Position</th><th>Date</th><th>Signature image (optional)</th></tr></thead>
+          <thead><tr><th /><th>Name</th><th>Position</th><th>Signature image (optional)</th></tr></thead>
           <tbody>
             {['prepared', 'reviewed', 'approved'].map((r) => (
               <tr key={r}>
-                <th>{r[0].toUpperCase() + r.slice(1)} by</th>
-                <td><Text value={p.info[tab][r].name} onChange={setSigner(tab, r, 'name')} /></td>
-                <td><Text value={p.info[tab][r].position} onChange={setSigner(tab, r, 'position')} /></td>
-                <td><Text value={p.info[tab][r].date} onChange={setSigner(tab, r, 'date')} placeholder="dd/mm/yyyy" /></td>
+                <th>{r[0].toUpperCase() + r.slice(1)} by{r === 'prepared' && <div className="muted tiny-t" style={{ textTransform: 'none', fontWeight: 400 }}>same for PR & FR</div>}</th>
+                <td><Text value={p.info[sgn(tab, r)][r].name} onChange={setSigner(tab, r, 'name')} /></td>
+                <td><select value={p.info[sgn(tab, r)][r].position || ''} onChange={(e) => setSigner(tab, r, 'position')(e.target.value)}>
+                  <option value="">- choose -</option>
+                  {[...new Set([...POSITIONS, p.info[sgn(tab, r)][r].position].filter(Boolean))].map((x) => <option key={x}>{x}</option>)}
+                </select></td>
                 <td className="row gap">
-                  {p.info[tab][r].signatureBlobId && <Thumb blobId={p.info[tab][r].signatureBlobId} className="sig-thumb" />}
-                  <FileButton className="btn small" accept="image/*" onFiles={(f) => uploadTo(f, (d, id) => { d.info[tab][r].signatureBlobId = id; })}>Upload</FileButton>
-                  {p.info[tab][r].signatureBlobId && <button className="btn small ghost" onClick={() => update((d) => { d.info[tab][r].signatureBlobId = null; })}>Remove</button>}
+                  {p.info[sgn(tab, r)][r].signatureBlobId && <Thumb blobId={p.info[sgn(tab, r)][r].signatureBlobId} className="sig-thumb" />}
+                  <FileButton className="btn small" accept="image/*" onFiles={(f) => uploadTo(f, (d, id) => { d.info[sgn(tab, r)][r].signatureBlobId = id; if (r === 'prepared') d.info.fr.prepared.signatureBlobId = id; })}>Upload</FileButton>
+                  {p.info[sgn(tab, r)][r].signatureBlobId && <button className="btn small ghost" onClick={() => update((d) => { d.info[sgn(tab, r)][r].signatureBlobId = null; if (r === 'prepared') d.info.fr.prepared.signatureBlobId = null; })}>Remove</button>}
                 </td>
               </tr>
             ))}

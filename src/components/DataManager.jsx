@@ -57,7 +57,8 @@ export default function DataManager({ project: p, update, toast, setView }) {
           <button className={isFinal ? 'on' : ''} onClick={() => setTab('final')}>Final dataset {!p.finalCreated && <Badge>not created</Badge>}</button>
         </div>
         <div className="row gap">
-          <input className="search" placeholder="Filter by line / point / deck" value={q} onChange={(e) => setQ(e.target.value)} />
+          <datalist id="loc-list">{[...new Set(['Top Deck', 'Sea Deck', 'Mezzanine Deck', 'Middle Deck', ...p.points.map((x) => x.deck).filter(Boolean)])].map((x) => <option key={x} value={x} />)}</datalist>
+          <input className="search" placeholder="Filter by line / point / location" value={q} onChange={(e) => setQ(e.target.value)} />
           <button className="btn" onClick={verifyAll} disabled={isFinal && !p.finalCreated}>Mark visible as verified</button>
           <button className="btn primary" onClick={add}>+ Add inspection point</button>
         </div>
@@ -93,7 +94,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
           <table className="tbl data">
             <thead>
               <tr>
-                <th className="stk stk-1"><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th className="stk stk-2">No.</th><th className="stk stk-3">Line No.</th><th>Pipe Size</th><th>Deck Area</th><th>Insp. Point</th><th>Status</th>
+                <th className="stk stk-1"><input type="checkbox" title="Select all shown" checked={vis.length > 0 && vis.every((x) => picked.has(x.id))} onChange={(e) => setPicked(e.target.checked ? new Set(vis.map((x) => x.id)) : new Set())} /></th><th className="stk stk-2">No.</th><th className="stk stk-3">Line No.</th><th>Pipe Size</th><th>Location</th><th>Insp. Point</th><th>Status</th>
                 {isFinal ? <><th>Nominal WT (mm)</th><th>Reference basis</th><th>Calculated WL</th></> : <><th>Measured Thk (mm)</th><th>Probe Used</th></>}
                 <th>Wall Loss (%)</th><th>Classification</th><th>Result text (if no %)</th><th>Surface</th><th>Remarks</th><th>Verified</th><th />
               </tr>
@@ -116,7 +117,7 @@ export default function DataManager({ project: p, update, toast, setView }) {
                     </td>
                     <td className="stk stk-3"><Text value={pt.lineNo} onChange={(v) => setPt(pt.id, 'lineNo', v)} className={pt.lineNo ? 'w-line' : 'w-line req'} /></td>
                     <td><Text value={pt.pipeSize} onChange={(v) => setPt(pt.id, 'pipeSize', v)} className="w-s" /></td>
-                    <td><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="w-m" /></td>
+                    <td><Text value={pt.deck} onChange={(v) => setPt(pt.id, 'deck', v)} className="w-m" list="loc-list" placeholder="choose or type" /></td>
                     <td><Text value={pt.point} onChange={(v) => setPt(pt.id, 'point', v)} className={pt.point ? 'w-s' : 'w-s req'} /></td>
                     <td><select className="w-status" value={r.status} onChange={(e) => setRec(pt.id, 'status', e.target.value)}>{STATUSES.map((s) => <option key={s}>{s}</option>)}</select></td>
                     {isFinal ? (

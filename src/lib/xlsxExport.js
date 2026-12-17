@@ -18,7 +18,7 @@ export function exportWorkbook(p) {
   ];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(info), 'Project Info');
 
-  const pr = [['No.', 'Line No.', 'Pipe Size', 'Deck Area', 'Inspection Point', 'Measured Thickness (mm)', 'Probe Used', 'Surface Condition', 'Wall Loss (%)', 'Result Text', 'Indication Classification', 'Remarks', 'Inspection Status', 'Verified', 'Source']];
+  const pr = [['No.', 'Line No.', 'Pipe Size', 'Location', 'Inspection Point', 'Measured Thickness (mm)', 'Probe Used', 'Surface Condition', 'Wall Loss (%)', 'Result Text', 'Indication Classification', 'Remarks', 'Inspection Status', 'Verified', 'Source']];
   p.points.forEach((pt, n) => {
     const r = p.prelim[pt.id] || {};
     pr.push([n + 1, pt.lineNo, pt.pipeSize, pt.deck, pt.point, r.measuredThk, r.probe, r.surface, parsePercent(r.wallLoss) ?? '', r.resultText, recordClass(r, p.criteria).label, r.remarks, r.status, r.verified ? 'Yes' : 'No', r.source]);
@@ -26,7 +26,7 @@ export function exportWorkbook(p) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(pr), 'Preliminary Data');
 
   if (p.finalCreated) {
-    const fr = [['No.', 'Line No.', 'Pipe Size', 'Deck Area', 'Inspection Point', 'Nominal Wall Thickness (mm)', 'Reference Basis', 'Verified Reference Thickness (mm)', 'Remaining Wall Thickness (mm)', 'Calculated Wall Loss (%)', 'Reported Wall Loss (%)', 'Result Text', 'Indication Classification', 'Surface Condition', 'Remarks', 'Inspection Status', 'Verified', 'Verification Note']];
+    const fr = [['No.', 'Line No.', 'Pipe Size', 'Location', 'Inspection Point', 'Nominal Wall Thickness (mm)', 'Reference Basis', 'Verified Reference Thickness (mm)', 'Remaining Wall Thickness (mm)', 'Calculated Wall Loss (%)', 'Reported Wall Loss (%)', 'Result Text', 'Indication Classification', 'Surface Condition', 'Remarks', 'Inspection Status', 'Verified', 'Verification Note']];
     p.points.forEach((pt, n) => {
       const r = p.final[pt.id] || {};
       const c = calcWallLoss(r);
@@ -56,7 +56,7 @@ export function exportWorkbook(p) {
 export function templateWorkbook() {
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
-    ['No', 'Line No.', 'Pipe Size', 'Measured Thickness', 'Probe Used', 'Deck Area', 'Inspection Point', 'Surface Condition', 'Result (%Wall Loss)', 'Remarks', 'Inspection Status'],
+    ['No', 'Line No.', 'Pipe Size', 'Measured Thickness', 'Probe Used', 'Location', 'Inspection Point', 'Surface Condition', 'Result (%Wall Loss)', 'Remarks', 'Inspection Status'],
     [1, '300-PL-04515', "12''", '30.5mm', '300 Curvature', 'MEZZANINE DECK', 'PS-1', 'Satisfactory', '72% Severe Indication', 'SRUT Completed', 'Completed'],
   ]), 'Preliminary template');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([

@@ -308,9 +308,8 @@ function modernCover(b, avail) {
   const out = [];
   // Logo card: client (left) | inspection contractor (right), on a navy band with the title.
   const C = AlignmentType.CENTER;
-  const lc = (l, name, cap, ph, side) => new TableCell({ borders: { top: NONE, bottom: NONE, left: side === 'r' ? { style: BorderStyle.SINGLE, size: 4, color: 'E4E7EC' } : NONE, right: NONE }, shading: shade('#FFFFFF'), verticalAlign: VerticalAlign.CENTER, margins: { top: 240, bottom: 200, left: 100, right: 100 }, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [
-    new Paragraph({ alignment: C, spacing: { after: 120 }, children: l ? [img(l, avail / 2 - 70, 56)] : b.draft || !name ? [run(`${ph} LOGO`, { size: 7, bold: true, color: '#A7AFBD' })] : [run(name, { size: 15, bold: true, color: NAVY })] }),
-    new Paragraph({ alignment: C, children: [new TextRun({ text: cap, font: FONT, size: 13, bold: true, color: '667085', characterSpacing: 20 })] }),
+  const lc = (l, name, cap, ph, side) => new TableCell({ borders: { top: NONE, bottom: NONE, left: NONE, right: NONE }, shading: shade('#FFFFFF'), verticalAlign: VerticalAlign.CENTER, margins: { top: 120, bottom: 360, left: 0, right: 0 }, width: { size: Math.round((avail / 2) * TW), type: WidthType.DXA }, children: [
+    new Paragraph({ alignment: side === 'r' ? AlignmentType.RIGHT : AlignmentType.LEFT, spacing: { after: 0 }, children: l ? [img(l, avail / 2 - 70, 56)] : b.draft || !name ? [run(`${ph} LOGO`, { size: 7, bold: true, color: '#A7AFBD' })] : [run(name, { size: 15, bold: true, color: NAVY })] }),
   ] });
   const band = (children) => new TableRow({ children: [new TableCell({ columnSpan: 2, borders: noBorders, shading: shade(NAVY), margins: { top: 120, bottom: 300, left: 200, right: 200 }, children })] });
   out.push(new Table({ columnWidths: [avail / 2, avail / 2].map((x) => Math.round(x * TW)), rows: [
@@ -318,14 +317,15 @@ function modernCover(b, avail) {
     band([
       para([new TextRun({ text: `${b.info[1][1] && b.info[1][1] !== 'Pending Verification' ? b.info[1][1] + '  ·  ' : ''}CUPS INSPECTION`, font: FONT, size: 17, bold: true, color: '8FB4E8', characterSpacing: 24 })], { before: 360, after: 80 }),
       new Paragraph({ spacing: { after: 160 }, border: { bottom: { style: BorderStyle.SINGLE, size: 24, color: '4F8FDB', space: 6 } }, children: [run(b.modernTitle, { size: 28, bold: true, color: '#FFFFFF' })] }),
-      para([run(b.modernSub, { size: 13, color: '#D5DEEC' })], { before: 120, after: 0 }),
+      para([run(b.modernSub, { size: 13, color: '#D5DEEC' })], { before: 120, after: 200 }),
+      para([new TextRun({ text: 'REPORT NO.   ', font: FONT, size: 15, bold: true, color: '8FB4E8', characterSpacing: 16 }), run((b.info.find(([k]) => k === 'Report No.') || [])[1] || '', { size: 11, bold: true, color: '#FFFFFF' })], { before: 120, after: 120 }),
     ]),
   ] }));
   out.push(para([], { after: 500 }));
   const cellOf = (children, width, o = {}) => new TableCell({ borders: mBorders, verticalAlign: VerticalAlign.CENTER, shading: shade(o.fill), width: { size: Math.round(width * TW), type: WidthType.DXA }, margins: { top: 90, bottom: 90, left: 100, right: 100 }, children });
   const lab = (t, w) => cellOf([para([run(t, { bold: true, color: NAVY })], { after: 0, line: 260 })], w, { fill: '#EEF2F8' });
   const iw = [avail * 0.3, avail * 0.7];
-  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: b.info.map(([k, v]) => new TableRow({ cantSplit: true, children: [lab(k, iw[0]), cellOf([para([run(v, { bold: k === 'Report No.' })], { after: 0, line: 260 })], iw[1])] })) }));
+  out.push(new Table({ columnWidths: iw.map((x) => Math.round(x * TW)), rows: b.info.filter(([k]) => k !== 'Report No.').map(([k, v]) => new TableRow({ cantSplit: true, children: [lab(k, iw[0]), cellOf([para([run(v, { bold: k === 'Report No.' })], { after: 0, line: 260 })], iw[1])] })) }));
   out.push(new Paragraph({ spacing: { before: 600, after: 120 }, keepNext: true, children: [new TextRun({ text: 'DOCUMENT APPROVAL', font: FONT, size: 18, bold: true, color: hex(NAVY), characterSpacing: 12 })] }));
   const s = b.signers;
   const w4 = [0.19, 0.27, 0.27, 0.27].map((x) => x * avail);
@@ -334,7 +334,7 @@ function modernCover(b, avail) {
   const row = (label, key, sign) => new TableRow({ cantSplit: true, height: { value: (sign ? 50 : 22) * TW, rule: 'atLeast' }, children: [lab(label, w4[0]), ...['prepared', 'reviewed', 'approved'].map((k, i) => val(sign ? s[k] : s[k][key], w4[i + 1], sign))] });
   out.push(new Table({ columnWidths: w4.map((x) => Math.round(x * TW)), rows: [
     new TableRow({ cantSplit: true, tableHeader: true, children: [head('', w4[0]), head('Prepared', w4[1]), head('Reviewed', w4[2]), head('Approved', w4[3])] }),
-    row('Name', 'name'), row('Position', 'position'), row('Date', 'date'), row('Sign', null, true),
+    row('Name', 'name'), row('Position', 'position'), row('Sign', null, true),
   ] }));
   return out;
 }
@@ -352,7 +352,6 @@ function cover(b, avail) {
     [{ text: '' }, { text: 'Prepared', bold: true }, { text: 'Reviewed', bold: true }, { text: 'Approved', bold: true }],
     [{ text: 'Name', bold: true }, { text: s.prepared.name }, { text: s.reviewed.name }, { text: s.approved.name }],
     [{ text: 'Position', bold: true }, { text: s.prepared.position }, { text: s.reviewed.position }, { text: s.approved.position }],
-    [{ text: 'Date', bold: true }, { text: s.prepared.date }, { text: s.reviewed.date }, { text: s.approved.date }],
     [{ text: 'Sign', bold: true }, sig(s.prepared), sig(s.reviewed), sig(s.approved)],
   ];
   const widths = [0.22, 0.26, 0.26, 0.26].map((x) => Math.round(x * avail * TW));
