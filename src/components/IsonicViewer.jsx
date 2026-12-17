@@ -235,6 +235,17 @@ function renderSnapshot(rec, mark, label, opts) {
       ctx.fillStyle = NAVY; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
       lines.forEach((l, i) => ctx.fillText(l, lx + 22, ly + 12 + i * 32));
     }
+  } else if (label.trim()) {
+    ctx.font = font(24, true);
+    const lines = wrapText(ctx, label.trim(), 420);
+    const lw = Math.max(...lines.map((l) => ctx.measureText(l).width)) + 40, lh = lines.length * 32 + 24;
+    const lx = bx + 24, ly = by + 24;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
+    rr(lx, ly, lw, lh, 10); ctx.fillStyle = '#fff'; ctx.fill(); ctx.restore();
+    rr(lx, ly, lw, lh, 10); ctx.strokeStyle = NAVY; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.fillStyle = '#2e7d32'; ctx.fillRect(lx + 2, ly + 10, 6, lh - 20);
+    ctx.fillStyle = NAVY; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    lines.forEach((l, i) => ctx.fillText(l, lx + 22, ly + 12 + i * 32));
   }
   // A-scan panel
   const ax = 120, ay = 900, ah = 400, aw = Math.round(ah * 1.52); // ISONIC A-scan proportion
@@ -262,7 +273,8 @@ function renderSnapshot(rec, mark, label, opts) {
   return c;
 }
 
-const blankInterp = () => ({ pointId: '', status: 'Completed', pipeSize: '', wallLossMm: '', nominalWT: '', measuredThk: '', wallLoss: '' });
+export const NO_DEFECT = 'No Defect Detected';
+const blankInterp = () => ({ pointId: '', status: 'Completed', noDefect: false, pipeSize: '', wallLossMm: '', nominalWT: '', measuredThk: '', wallLoss: '' });
 
 export default function IsonicViewer({ project, update, toast, setView }) {
   const [recs, setRecs] = useState([]);
@@ -298,7 +310,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       // wall loss in mm = Nominal - Measured (kept as typed while the operator edits it)
       const t2 = num(f.measuredThk);
       if (patch.wallLossMm === undefined) f.wallLossMm = nom > 0 && t2 !== null ? (nom - t2).toFixed(2) : f.wallLossMm || '';
-      if (labelAuto.current && f.status === 'Completed') {
+      if (labelAuto.current && f.status === 'Completed' && !f.noDefect) {
         const w = num(f.wallLoss);
         setLabel(w === null ? '' : w <= 0 ? 'No Wall Loss' : `${w.toFixed(2)}% Wall Loss`);
       }
@@ -332,7 +344,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     if (it) {
       setFull(it.fullScale || 100); setGain(it.gainDb || 0); if (it.pal) setPal(it.pal); setNormDac(!!it.normDac); setRange(it.range || '');
       setMark(it.mark || null); setScan(it.mark ? it.mark.s : r.peak.scan); setLabel(it.label || ''); setMeas(it.meas || null);
-      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss( Noted)?$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
+      wlAuto.current = false; driver.current = 'wl'; labelAuto.current = !it.label || /Wall Loss( Noted)?$/.test(it.label); setForm({ pointId: e.pointId && project.points.some((p) => p.id === e.pointId) ? e.pointId : guessPoint(r), status: it.status || 'Completed', noDefect: !!it.noDefect, wallLossMm: it.wallLossMm || '', pipeSize: it.pipeSize || project.points.find((p) => p.id === e.pointId)?.pipeSize || '', nominalWT: it.nominalWT || '', measuredThk: it.measuredThk || '', wallLoss: it.wallLoss || '' });
     } else {
       setFull(100); // fixed 100% FSH like ISONIC (user choice 2026-12-16)
       setNormDac(false); setRange(''); setScan(r.peak.scan); setMark(null); setLabel(''); setMeas(null);
@@ -444,9 +456,11 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     const [s, k] = posB(e);
     if (tool === 'bottom') { setMeas({ a: { s, k }, b: null, fromBottom: true }); return; }
     if (tool === 'measure') { setMeas((m) => (!m || m.b || m.fromBottom ? { a: { s, k }, b: null } : { ...m, b: { s, k } })); return; }
-    setScan(s); const kk = snap(rec, s, k); setMark({ s, k: kk }); autoWallLoss(s, kk);
+    setScan(s); const kk = snap(rec, s, k); undoNoDefect(); setMark({ s, k: kk }); autoWallLoss(s, kk);
   };
-  const clickA = (e) => { const kk = snap(rec, scan, posA(e), 4); setMark({ s: scan, k: kk }); autoWallLoss(scan, kk); };
+  const clickA = (e) => { const kk = snap(rec, scan, posA(e), 4); undoNoDefect(); setMark({ s: scan, k: kk }); autoWallLoss(scan, kk); };
+  // Marking an indication means there is one: "No defect detected" is switched off.
+  function undoNoDefect() { if (!form.noDefect) return; setForm((f) => ({ ...f, noDefect: false })); labelAuto.current = true; setLabel(''); }
   const cursorDac = (s, k) => { const d = rec ? toDAC(value(rec, s, k), rec.curve?.[k]) : null; return d === null ? null : d.toFixed(2); };
   // Marking a point fills Wall loss with the % DAC read at the cursor, unless the operator typed a value.
   function autoWallLoss(s, k) {
@@ -489,7 +503,8 @@ export default function IsonicViewer({ project, update, toast, setView }) {
     const e = entryOf(rec);
     if (!e) return toast('This file is not part of the project - open it again', 'error');
     if (!form.pointId) return toast('Choose the pipe support this scan belongs to', 'error');
-    if (form.status === 'Completed' && !mark) return toast('Mark the indication on the B-scan first', 'error');
+    const nd = form.status === 'Completed' && form.noDefect;
+    if (form.status === 'Completed' && !nd && !mark) return toast('Mark the indication on the B-scan first, or tick "No defect detected"', 'error');
     const existing = form.pointId !== 'new' ? project.points.find((p) => p.id === form.pointId) : null;
     if (existing && project.prelim[existing.id]?.verified && !window.confirm(`${existing.lineNo} / ${existing.point} is already verified in the results table, so its values will NOT be changed.\n\nSave the interpretation and scan image anyway?`)) return;
     setSaving(true);
@@ -505,7 +520,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
       const old = e.scanPhotoId && project.photos.find((x) => x.id === e.scanPhotoId);
       const newPt = form.pointId === 'new' ? { id: uid('pt') } : null;
       const stamp = new Date().toISOString();
-      const interp = { status: form.status, wallLossMm: form.status === 'Completed' ? String(form.wallLossMm || '').trim() : '', pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' ? form.wallLoss.trim() : '', label: label.trim(), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal, normDac, range: rangeOf(rangeTxt) ? String(rangeTxt).trim() : '' };
+      const interp = { status: form.status, noDefect: nd, wallLossMm: form.status === 'Completed' && !nd ? String(form.wallLossMm || '').trim() : '', pipeSize: (form.pipeSize || '').trim(), nominalWT: (form.nominalWT || '').trim(), measuredThk: form.measuredThk.trim(), wallLoss: form.status === 'Completed' && !nd ? form.wallLoss.trim() : '', label: (label.trim() || (nd ? NO_DEFECT : '')), mark, meas: meas && (meas.b || meas.fromBottom) ? meas : null, gainDb, fullScale, pal, normDac, range: rangeOf(rangeTxt) ? String(rangeTxt).trim() : '' };
       const mutate = (d) => {
         let pid = form.pointId;
         if (newPt && !d.points.some((y) => y.id === newPt.id)) addPoint(d, { id: newPt.id, lineNo: rec.line || '', point: rec.ps || 'PS-1' });
@@ -565,7 +580,7 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                 <div className="row gap wrap">
                   {r.direction && <span className={`dir-chip ${r.direction}`}>{dirLabel(r.direction)}</span>}
                   <span className="muted tiny-t">{r.date}</span>
-                  {project && (() => { const e = entryOf(r); return e?.interp ? <span className="badge badge-green" title="Saved to the results table">✓ {e.interp.status === 'Completed' ? (e.interp.wallLoss ? `${e.interp.wallLoss.replace(/%$/, '')}%` : 'saved') : e.interp.status}</span> : <span className="badge badge-grey">to do</span>; })()}
+                  {project && (() => { const e = entryOf(r); return e?.interp ? <span className="badge badge-green" title="Saved to the results table">✓ {e.interp.status === 'Completed' ? (e.interp.noDefect ? 'No defect' : e.interp.wallLoss ? `${e.interp.wallLoss.replace(/%$/, '')}%` : 'saved') : e.interp.status}</span> : <span className="badge badge-grey">to do</span>; })()}
                 </div>
               </button>
             ))}
@@ -641,6 +656,16 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                           {project.points.map((p) => <option key={p.id} value={p.id}>{p.lineNo || '(no line no.)'} / {p.point}</option>)}
                         </select>
                       </label>
+                      {form.status === 'Completed' && (
+                        <label className={`nd-toggle ${form.noDefect ? 'on' : ''}`} title="Scan checked - no indication. Saves the scan with the label No Defect Detected and no wall loss.">
+                          <input type="checkbox" checked={!!form.noDefect} onChange={(e) => {
+                            const on = e.target.checked;
+                            setForm({ ...form, noDefect: on, wallLoss: on ? '' : form.wallLoss, wallLossMm: on ? '' : form.wallLossMm });
+                            if (on) { setMark(null); labelAuto.current = false; setLabel(NO_DEFECT); wlAuto.current = false; } else { labelAuto.current = true; if (label === NO_DEFECT) setLabel(''); }
+                          }} />
+                          <span><b>No defect detected</b><small>Scan checked, no indication - no wall loss is recorded</small></span>
+                        </label>
+                      )}
                       <div className="iso-form-row">
                         <label className="field"><span className="field-label">Status</span>
                           <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })}>{STATUSES.map((x) => <option key={x}>{x}</option>)}</select>
@@ -655,11 +680,11 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                           <input value={form.measuredThk} onChange={(e) => edit({ measuredThk: e.target.value }, 'thk')} placeholder="mm" />
                         </label>
                         <label className="field"><span className="field-label">Wall loss (mm)</span>
-                          <input value={form.wallLossMm || ''} onChange={(e) => edit({ wallLossMm: e.target.value }, 'wlmm')} placeholder="mm" disabled={form.status !== 'Completed'} title="Nominal - Remaining thickness" />
+                          <input value={form.wallLossMm || ''} onChange={(e) => edit({ wallLossMm: e.target.value }, 'wlmm')} placeholder={form.noDefect ? 'none' : 'mm'} disabled={form.status !== 'Completed' || form.noDefect} title="Nominal - Remaining thickness" />
                         </label>
                         <label className="field"><span className="field-label">Wall loss (%)</span>
-                          <input value={form.wallLoss} onChange={(e) => { wlAuto.current = false; edit({ wallLoss: e.target.value }, 'wl'); }} placeholder={form.status === 'Completed' ? 'Mark the point' : 'n/a'} disabled={form.status !== 'Completed'} />
-                          {form.status === 'Completed' && mark && (() => { const v = cursorDac(mark.s, mark.k); if (v === null) return null; return String(form.wallLoss).trim() === v
+                          <input value={form.wallLoss} onChange={(e) => { wlAuto.current = false; edit({ wallLoss: e.target.value }, 'wl'); }} placeholder={form.noDefect ? 'none' : form.status === 'Completed' ? 'Mark the point' : 'n/a'} disabled={form.status !== 'Completed' || form.noDefect} />
+                          {form.status === 'Completed' && !form.noDefect && mark && (() => { const v = cursorDac(mark.s, mark.k); if (v === null) return null; return String(form.wallLoss).trim() === v
                             ? <span className="muted tiny-t">From cursor ({v}% DAC) - edit if needed</span>
                             : <span className="muted tiny-t">Cursor reads {v}% DAC · <button type="button" className="linkbtn" onClick={(e) => { e.preventDefault(); wlAuto.current = true; edit({ wallLoss: v }, 'wl'); }}>use</button></span>; })()}
                         </label>
@@ -667,12 +692,12 @@ export default function IsonicViewer({ project, update, toast, setView }) {
                     </div>
                   )}
                   <label className="field"><span className="field-label">{project ? 'Result / label on picture' : 'Label (typed by operator)'}</span>
-                    <input value={label} onChange={(e) => { labelAuto.current = !e.target.value.trim(); setLabel(e.target.value); }} placeholder={form.status === 'Completed' ? 'e.g. 31% Wall Loss' : 'e.g. Restricted scan area'} disabled={!mark && (!project || form.status === 'Completed')} />
+                    <input value={label} onChange={(e) => { labelAuto.current = !e.target.value.trim(); setLabel(e.target.value); }} placeholder={form.status === 'Completed' ? 'e.g. 31% Wall Loss' : 'e.g. Restricted scan area'} disabled={!mark && !form.noDefect && (!project || form.status === 'Completed')} />
                   </label>
-                  {!mark && form.status === 'Completed' && <div className="muted tiny-t" style={{ marginTop: 4 }}>Mark the indication first.</div>}
+                  {!mark && form.status === 'Completed' && !form.noDefect && <div className="muted tiny-t" style={{ marginTop: 4 }}>Mark the indication first, or tick No defect detected.</div>}
                   {preview && <img className="iso-preview" src={preview} alt="Report image preview" />}
                   <div className="row gap wrap" style={{ marginTop: 10 }}>
-                    {project && <button className="btn primary" disabled={saving} onClick={saveInterp}>{saving ? 'Saving…' : entryOf(rec)?.interp ? '✓ Update confirmed defect' : '✓ Confirm defect → Results table'}</button>}
+                    {project && <button className="btn primary" disabled={saving} onClick={saveInterp}>{saving ? 'Saving…' : form.status === 'Completed' && form.noDefect ? (entryOf(rec)?.interp ? '✓ Update: no defect' : '✓ Confirm no defect → Results table') : entryOf(rec)?.interp ? '✓ Update confirmed defect' : '✓ Confirm defect → Results table'}</button>}
                     <button className="btn" onClick={downloadPng}>⬇ Download PNG</button>
                     {project && <button className="btn ghost danger" onClick={removeFile}>Remove file</button>}
                     {!project && <span className="muted small">Open a project to save results into its report.</span>}

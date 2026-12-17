@@ -554,3 +554,25 @@ select.tok-ins { width: auto; font-size: 11.5px !important; padding: 2px 6px !im
 .iso-how b { color: var(--navy); }
 @media (max-width: 760px) { .iso-how { grid-template-columns: 1fr; } }
 .grid-editor tr.gh .ge-act button { visibility: hidden; }
+.nd-toggle { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--grey-2); border-radius: 9px; padding: 9px 12px; margin: 2px 0 10px; cursor: pointer; background: #fff; }
+.nd-toggle input { margin-top: 3px; width: 16px; height: 16px; accent-color: #2e7d32; }
+.nd-toggle b { display: block; font-size: 13px; color: var(--navy); } .nd-toggle small { color: var(--grey-4); font-size: 11.5px; }
+.nd-toggle.on { border-color: #2e7d32; background: #eef8ef; }
+/* Results Table: everything fits the screen width - fields of one record stack in its row (no sideways scrolling) */
+.tbl.data.fit { table-layout: fixed; width: 100%; min-width: 940px; }
+.tbl.data.fit th { white-space: normal; vertical-align: bottom; line-height: 1.25; }
+.tbl.data.fit th small { display: block; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--grey-3); font-size: 10.5px; }
+.tbl.data.fit td { vertical-align: top; padding: 6px 4px; }
+.tbl.data.fit .c-pipe { width: 21%; } .tbl.data.fit .c-result { width: 29%; }
+.tbl.data.fit .fw { width: 100%; min-width: 0; }
+.tbl.data.fit .sub { margin-top: 4px; }
+.tbl.data.fit .sub2 { display: flex; gap: 4px; margin-top: 4px; }
+.tbl.data.fit .sub2 .sz { width: 62px; flex-shrink: 0; }
+.tbl.data.fit .sub2 .surf { width: 46%; flex-shrink: 0; min-width: 0; }
+.tbl.data.fit input.strong { font-weight: 600; color: var(--navy); }
+.tbl.data.fit td.cls-cell { min-width: 0; white-space: normal; }
+.tbl.data.fit td.cls-cell select.override { width: 100%; margin-top: 5px; }
+.tbl.data.fit .calc-l { display: flex; align-items: center; gap: 4px; font-size: 12px; margin-top: 4px; min-height: 22px; }
+.tbl.data.fit td:first-child { padding-left: 8px; }
+.tbl.data.fit .row-unverified td:first-child { box-shadow: inset 3px 0 0 #f0b400; }
+.del-x { color: var(--grey-3) !important; } .del-x:hover { color: var(--red) !important; }

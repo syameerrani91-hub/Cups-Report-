@@ -38,7 +38,7 @@ export default function QCPanel({ project: p, setView, update, toast }) {
         return (
           <Card key={check} title={<span>{icon(worst(list))} {label[check] || check} <span className="muted small">({list.length})</span></span>}
             actions={<div className="row gap">
-              {verifyIds.length > 1 && <button className="btn small" onClick={() => { if (!window.confirm(`Mark all ${verifyIds.length} imported ${type === 'FR' ? 'final' : 'preliminary'} records as verified?\nOnly do this after you have checked them against the source data.`)) return; update((d) => { const st = type === 'FR' ? d.final : d.prelim; verifyIds.forEach((id) => { if (st[id]) st[id].verified = true; }); }); toast && toast(`${verifyIds.length} record(s) marked as verified`); }}>Mark all {verifyIds.length} verified</button>}
+              {verifyIds.length > 1 && <button className="btn small" onClick={() => { if (!window.confirm(`Mark all ${verifyIds.length} imported records as verified?\nOnly do this after you have checked them against the source data.`)) return; update((d) => { verifyIds.forEach((id) => { for (const st of [d.prelim, d.final]) if (st && st[id]) st[id].verified = true; }); }); toast && toast(`${verifyIds.length} record(s) marked as verified`); }}>Mark all {verifyIds.length} verified</button>}
               {GOTO[check] && <button className="btn small" onClick={() => setView(GOTO[check])}>Fix →</button>}
             </div>}>
             <ul className="qc-list">
